@@ -5,6 +5,7 @@ import { CourtArtwork } from "./CourtArtwork";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 const authRedirectUrl = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+const googleAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
 
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -202,10 +203,17 @@ function AuthScreen() {
           <span className="pill lime">{mode === "login" ? "INICIAR SESIÓN" : mode === "signup" ? "CREAR CUENTA" : "RECUPERAR ACCESO"}</span>
           <h2>{mode === "login" ? "Entrá a la cancha" : mode === "signup" ? "Sumate a Hay Equipo" : "Restablecé tu contraseña"}</h2>
           {mode !== "reset" && <>
-            <button className="button outline full google-button" type="button" onClick={continueWithGoogle} disabled={busy}>
-              <span className="google-mark" aria-hidden="true">G</span>
-              Continuar con Google
-            </button>
+            {googleAuthEnabled ? (
+              <button className="button outline full google-button" type="button" onClick={continueWithGoogle} disabled={busy}>
+                <span className="google-mark" aria-hidden="true">G</span>
+                Continuar con Google
+              </button>
+            ) : (
+              <div className="google-unavailable" role="status">
+                <b>Google todavía no está habilitado</b>
+                <span>Mientras tanto, podés entrar o crear tu cuenta con correo y contraseña.</span>
+              </div>
+            )}
             <small className="auth-divider">o continuá con tu correo</small>
           </>}
           {mode === "reset" && <p>Te enviaremos instrucciones al correo de tu cuenta.</p>}

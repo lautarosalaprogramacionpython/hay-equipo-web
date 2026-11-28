@@ -10,6 +10,7 @@ referencia y no se utiliza por la web actual.
 
 - Registro, inicio de sesión, verificación de correo y recuperación de contraseña con Supabase Auth.
 - Perfil deportivo editable, con pádel/tenis, nivel y modalidad.
+- Muro con lectura y creación de publicaciones de texto reales.
 - Exploración de jugadores y partidos con datos reales de Supabase.
 - Creación de partidos, solicitudes de lugar y aprobación del organizador.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
@@ -21,8 +22,8 @@ el acceso por teléfono no está habilitado porque el envío de SMS puede genera
 cargos.
 
 Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF y
-moderación todavía no están disponibles; no se muestran como funcionalidades
-activas en la experiencia principal.
+moderación todavía no están disponibles. El Muro permite publicaciones de
+texto, pero aún no incluye reacciones, comentarios ni imágenes.
 
 ## Estado de publicación
 
@@ -69,6 +70,7 @@ Para habilitar Google, creá un cliente OAuth de tipo Web en [Google Auth Platfo
 - URI de redirección autorizada: `https://zcpmmsvbrduqkrzcwpjj.supabase.co/auth/v1/callback`.
 - En Supabase, Authentication → Sign In / Providers → Google, pegá el Client ID y Client Secret. No los agregues al código, GitHub ni a variables `VITE_*`.
 - Si la pantalla de consentimiento queda en modo Testing, agregá allí las cuentas que podrán probarlo.
+- La web solo muestra el botón cuando `VITE_GOOGLE_OAUTH_ENABLED=true` está presente durante el build. Dejalo en `false` hasta que Google esté habilitado en Supabase para evitar el error `Unsupported provider`.
 
 El repositorio es público y la clave publishable de Supabase se inyecta en el
 workflow de Pages; no agregues `service_role`, contraseñas ni claves privadas.

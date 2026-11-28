@@ -444,6 +444,18 @@ body { background: #f2f5fc; }
 .login-card .button.outline:hover { background: #f7f9fd; border-color: #d3dcef; }
 .login-card .auth-divider { margin: -5px 0 0; text-align: center; }
 .google-mark { color: #4285f4; font-size: 17px; font-weight: 850; }
+.google-unavailable {
+  display: grid;
+  gap: 5px;
+  padding: 11px 13px;
+  border: 1px solid #e8edf5;
+  border-radius: 9px;
+  background: #f7f9fd;
+  color: #34425b;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.google-unavailable span { color: #667085; font-size: 11px; }
 .password-toggle { height: 38px; }
 
 @media (max-width: 900px) {
@@ -484,4 +496,43 @@ body { background: #f2f5fc; }
   .login-card { width: calc(100% - 20px); padding: 20px; }
   .he-welcome { padding: 20px; }
   .he-welcome-court { right: -30%; width: 105%; }
+}
+
+.he-wall { display: grid; gap: 14px; max-width: 860px; margin: 0 auto; }
+.he-post-composer, .he-post-card {
+  padding: 20px;
+  border: 1px solid var(--he-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(16,35,77,.035);
+}
+.he-post-composer { display: grid; gap: 12px; }
+.he-post-composer > label { color: var(--he-navy); font-size: 14px; font-weight: 750; }
+.he-post-composer textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid #d8e0ec;
+  border-radius: 12px;
+  color: var(--he-navy);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.he-post-composer textarea::placeholder { color: #98a2b3; }
+.he-post-composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.he-post-composer-actions > span { color: var(--he-muted); font-size: 11px; }
+.he-post-composer-actions .he-primary { min-height: 40px; }
+.he-post-list { display: grid; gap: 12px; }
+.he-post-card { padding: 21px; }
+.he-post-heading { display: flex; align-items: center; gap: 11px; }
+.he-post-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: #e9efff; color: var(--he-blue); font-size: 16px; font-weight: 800; }
+.he-post-heading > div { display: grid; gap: 4px; min-width: 0; }
+.he-post-heading b { color: var(--he-navy); font-size: 13px; }
+.he-post-heading time { color: var(--he-muted); font-size: 11px; }
+.he-post-card > p { margin: 16px 0 0; color: #344054; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .he-post-composer, .he-post-card { padding: 16px; border-radius: 15px; }
+  .he-post-composer-actions .he-primary { min-height: 38px; padding: 0 13px; }
 }
