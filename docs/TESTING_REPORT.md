@@ -18,8 +18,8 @@ corregir las URL de Supabase y comprobarlos en el dominio publicado.
 | --- | --- |
 | Compilación TypeScript y bundle de producción para Pages | Pasó |
 | Bundle: URL de Pages compilada y `localhost:3000` ausente | Pasó |
-| Carga de la página pública | Pasó en el dominio correcto; muestra versión ya publicada antes de este cambio |
-| Registro y repetición de contraseña | Validación de código/build; envío real pendiente |
+| Carga de la página pública | Pasó después del deploy `e41a81e` |
+| Registro y repetición de contraseña | Formulario publicado comprobado; contraseñas distintas muestran error local |
 | Confirmación de correo en GitHub Pages | Pendiente de configuración Supabase y cuenta de prueba |
 | Recuperación y actualización de contraseña | Pendiente de cuenta de prueba |
 | Edición de perfil | Pendiente de cuenta de prueba |
