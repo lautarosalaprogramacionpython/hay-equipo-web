@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowRight,
@@ -50,7 +50,6 @@ interface Match {
   scheduled_at: string;
   level: string | null;
   status: MatchStatus;
-  invitation_token: string;
   max_participants: number;
 }
 
@@ -75,8 +74,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 }
 
-function localDateTimeDefault(): string {
-  const date = new Date(Date.now() + 2 * 60 * 60 * 1000);
+function localDateTime(offsetMinutes: number): string {
+  const date = new Date(Date.now() + offsetMinutes * 60 * 1000);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 16);
 }
@@ -105,8 +104,10 @@ export function ProductApp({ session }: { session: Session }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [matchFormOpen, setMatchFormOpen] = useState(false);
+  const [matchError, setMatchError] = useState("");
   const [sportFilter, setSportFilter] = useState<"all" | Sport>("all");
   const [refreshIndex, setRefreshIndex] = useState(0);
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const displayName = profile?.display_name || String(session.user.user_metadata?.display_name || "Jugador");
 
@@ -122,7 +123,7 @@ export function ProductApp({ session }: { session: Session }) {
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").eq("player_id", session.user.id),
           supabase.from("profiles").select("id,display_name,bio,approximate_zone").neq("id", session.user.id).order("display_name").limit(100),
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").neq("player_id", session.user.id),
-          supabase.from("matches").select("id,creator_id,sport,modality,zone,scheduled_at,level,status,invitation_token,max_participants").gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").order("scheduled_at").limit(100),
+          supabase.from("matches").select("id,creator_id,sport,modality,zone,scheduled_at,level,status,max_participants").gte("scheduled_at", new Date().toISOString()).in("status", ["proposed", "confirmed"]).order("scheduled_at").limit(100),
         ]);
 
       for (const result of [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult]) {
@@ -265,9 +266,22 @@ export function ProductApp({ session }: { session: Session }) {
     }
   }
 
+  function openMatchForm() {
+    setError("");
+    setNotice("");
+    if (!sports.length) {
+      setTab("profile");
+      setNotice("Agregá un deporte a tu perfil y guardalo antes de publicar un partido.");
+      requestAnimationFrame(() => pageHeadingRef.current?.focus());
+      return;
+    }
+    setMatchError("");
+    setMatchFormOpen(true);
+  }
+
   async function createMatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || saving) return;
     const values = new FormData(event.currentTarget);
     const sport = String(values.get("sport")) as Sport;
     const modality = String(values.get("modality") ?? "");
@@ -277,16 +291,16 @@ export function ProductApp({ session }: { session: Session }) {
     const max_participants = modality === "singles" ? 2 : 4;
 
     if (!["padel", "tennis"].includes(sport) || !["singles", "doubles"].includes(modality) || !zone || Number.isNaN(date.getTime()) || date <= new Date()) {
-      setError("Revisá los datos: elegí deporte, modalidad, zona y una fecha futura.");
+      setMatchError("Revisá los datos: elegí deporte, modalidad, zona y una fecha futura.");
       return;
     }
     if (!sports.some((item) => item.sport === sport)) {
-      setError(`Agregá ${sportNames[sport]} a tu perfil deportivo antes de publicar un partido.`);
+      setMatchError(`Agregá ${sportNames[sport]} a tu perfil deportivo antes de publicar un partido.`);
       return;
     }
 
     setSaving(true);
-    setError("");
+    setMatchError("");
     setNotice("");
     try {
       const { error: insertError } = await supabase.from("matches").insert({
@@ -302,8 +316,9 @@ export function ProductApp({ session }: { session: Session }) {
       setMatchFormOpen(false);
       setNotice("Partido publicado. Ya aparece para otros jugadores.");
       setRefreshIndex((value) => value + 1);
-    } catch (caught) {
-      setError(messageOf(caught));
+      requestAnimationFrame(() => pageHeadingRef.current?.focus());
+    } catch {
+      setMatchError("No pudimos publicar el partido. Tus datos siguen en el formulario; volvé a intentar.");
     } finally {
       setSaving(false);
     }
@@ -361,21 +376,21 @@ export function ProductApp({ session }: { session: Session }) {
           <span><b>hay equipo</b><small>pádel · tenis</small></span>
         </a>
         <nav className="he-nav" aria-label="Secciones">
-          <button className={tab === "matches" ? "active" : ""} onClick={() => setTab("matches")}><CalendarDays size={18} /> Partidos</button>
-          <button className={tab === "players" ? "active" : ""} onClick={() => setTab("players")}><UsersRound size={18} /> Jugadores</button>
-          <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
+          <button className={tab === "matches" ? "active" : ""} aria-current={tab === "matches" ? "page" : undefined} onClick={() => setTab("matches")}><CalendarDays size={18} /> Partidos</button>
+          <button className={tab === "players" ? "active" : ""} aria-current={tab === "players" ? "page" : undefined} onClick={() => setTab("players")}><UsersRound size={18} /> Jugadores</button>
+          <button className={tab === "profile" ? "active" : ""} aria-current={tab === "profile" ? "page" : undefined} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
         </nav>
-        <button className="he-account" onClick={() => void signOut()} title="Cerrar sesión"><span>{displayName}</span><LogOut size={17} /></button>
+        <button className="he-account" onClick={() => void signOut()} aria-label="Cerrar sesión" title="Cerrar sesión"><span>{displayName}</span><LogOut size={17} aria-hidden="true" /></button>
       </header>
 
       <main className="he-main">
         <section className="he-welcome">
           <div>
             <p className="he-kicker"><Sparkles size={15} /> EL PRÓXIMO PARTIDO EMPIEZA ACÁ</p>
-            <h1>{tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : "Tu perfil deportivo."}</h1>
+            <h1 ref={pageHeadingRef} tabIndex={-1}>{tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : "Tu perfil deportivo."}</h1>
             <p className="he-lede">Una comunidad para conectar, coordinar y salir a jugar.</p>
           </div>
-          {tab === "matches" && <button className="he-primary" onClick={() => { setError(""); setMatchFormOpen(true); }}><Plus size={18} /> Publicar partido</button>}
+          {tab === "matches" && <button className="he-primary" aria-haspopup="dialog" onClick={openMatchForm} disabled={loading || saving}><Plus size={18} /> Publicar partido</button>}
         </section>
 
         {error && <div className="he-alert error" role="alert"><CircleAlert size={18} /><span>{error}</span><button aria-label="Cerrar aviso" onClick={() => setError("")}><X size={17} /></button></div>}
@@ -422,19 +437,19 @@ export function ProductApp({ session }: { session: Session }) {
                     {isCreator && pending.length > 0 && <div className="he-requests"><b>Solicitudes recibidas</b>{pending.map((participant) => <div className="he-request" key={participant.player_id}><span>{playerNames[participant.player_id] ?? "Jugador"}</span><button onClick={() => void updateRequest(participant, "confirmed")} disabled={saving || isFull}>Aceptar</button><button className="he-reject" onClick={() => void updateRequest(participant, "declined")} disabled={saving}>Rechazar</button></div>)}</div>}
                   </div>
                   <div className="he-match-action">
-                    {isCreator ? <span className="he-organizer"><ShieldCheck size={16} /> Organizás</span> : ownRequest ? <span className="he-request-state">{ownRequest.attendance_status === "confirmed" ? "Estás confirmado" : ownRequest.attendance_status === "declined" ? "Solicitud rechazada" : "Solicitud enviada"}</span> : <button className="he-secondary" onClick={() => void requestJoin(match)} disabled={saving || isFull}>{isFull ? "Completo" : <>Solicitar lugar <ArrowRight size={16} /></>}</button>}
+                    {isCreator ? <span className="he-organizer"><ShieldCheck size={16} /> Organizás</span> : ownRequest ? <span className="he-request-state">{ownRequest.attendance_status === "confirmed" ? "Estás confirmado" : ownRequest.attendance_status === "declined" ? "Solicitud rechazada" : "Solicitud enviada"}</span> : isFull || match.status !== "proposed" ? <span className="he-request-state">{isFull ? "Completo" : "No acepta solicitudes"}</span> : <button className="he-secondary" onClick={() => void requestJoin(match)} disabled={saving}>Solicitar lugar <ArrowRight size={16} /></button>}
                   </div>
                 </article>
               );
             })}
-            {!filteredMatches.length && <EmptyState title="No hay partidos publicados todavía" text="Sé de los primeros en crear uno. La propuesta se compartirá con usuarios registrados." action={<button className="he-primary" onClick={() => setMatchFormOpen(true)}><Plus size={17} /> Publicar partido</button>} />}
+            {!filteredMatches.length && <EmptyState title="No hay partidos publicados todavía" text="Sé de los primeros en crear uno. La propuesta se compartirá con usuarios registrados." />}
           </section>
         )}
 
-        <footer className="he-footer"><ShieldCheck size={16} /> Tu ubicación se muestra como zona aproximada. No publicamos domicilios ni coordenadas.</footer>
+        <footer className="he-footer"><ShieldCheck size={16} /> Compartí solo una zona aproximada. No ingreses domicilios ni coordenadas.</footer>
       </main>
 
-      {matchFormOpen && <MatchDialog saving={saving} onClose={() => setMatchFormOpen(false)} onSubmit={createMatch} />}
+      {matchFormOpen && <MatchDialog saving={saving} error={matchError} sports={sports} onClose={() => setMatchFormOpen(false)} onSubmit={createMatch} />}
     </div>
   );
 }
@@ -483,29 +498,43 @@ function PlayerCard({ player }: { player: DirectoryPlayer }) {
   );
 }
 
-function MatchDialog({ saving, onClose, onSubmit }: {
+function MatchDialog({ saving, error, sports, onClose, onSubmit }: {
   saving: boolean;
+  error: string;
+  sports: PlayerSport[];
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [minimumDate] = useState(() => localDateTime(0));
+  const [defaultDate] = useState(() => localDateTime(120));
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    headingRef.current?.focus();
+    return () => dialog.close();
+  }, []);
+
   return (
-    <div className="he-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="he-dialog" role="dialog" aria-modal="true" aria-labelledby="match-dialog-title">
-        <div className="he-dialog-heading"><div><p className="he-kicker">ARMÁ EL ENCUENTRO</p><h2 id="match-dialog-title">Publicar partido</h2></div><button className="he-icon-button" onClick={onClose} aria-label="Cerrar"><X size={20} /></button></div>
-        <form className="he-dialog-form" onSubmit={onSubmit}>
-          <label>Deporte<select name="sport" required defaultValue="padel"><option value="padel">Pádel</option><option value="tennis">Tenis</option></select></label>
+    <dialog className="he-dialog" ref={dialogRef} aria-labelledby="match-dialog-title" onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
+        <div className="he-dialog-heading"><div><p className="he-kicker">ARMÁ EL ENCUENTRO</p><h2 id="match-dialog-title" ref={headingRef} tabIndex={-1}>Publicar partido</h2></div><button type="button" className="he-icon-button" disabled={saving} onClick={onClose} aria-label="Cerrar"><X size={20} /></button></div>
+        <form className="he-dialog-form" onSubmit={onSubmit} aria-busy={saving}>
+          <label>Deporte<select name="sport" required>{sports.map(({ sport }) => <option value={sport} key={sport}>{sportNames[sport]}</option>)}</select></label>
           <label>Modalidad<select name="modality" required defaultValue="doubles"><option value="doubles">Dobles</option><option value="singles">Individual</option></select></label>
-          <label>Fecha y hora<input type="datetime-local" name="scheduled_at" min={localDateTimeDefault()} defaultValue={localDateTimeDefault()} required /></label>
-          <label>Zona aproximada<input name="zone" maxLength={100} placeholder="Ej. Caballito, CABA" required /></label>
+          <label>Fecha y hora<input type="datetime-local" name="scheduled_at" min={minimumDate} defaultValue={defaultDate} required /></label>
+          <label>Zona aproximada<input name="zone" maxLength={100} placeholder="Ej. Caballito, CABA" aria-describedby="match-zone-help" required /></label>
+          <p id="match-zone-help" className="he-dialog-note">Indicá solo el barrio o la localidad. No incluyas direcciones ni coordenadas.</p>
           <label>Nivel recomendado<select name="level" defaultValue=""><option value="">Cualquier nivel</option>{levelOptions.map((level) => <option value={level} key={level}>{level}</option>)}</select></label>
           <p className="he-dialog-note"><ShieldCheck size={16} /> La plataforma organiza jugadores; no reserva canchas ni procesa pagos.</p>
-          <div className="he-dialog-actions"><button type="button" className="he-ghost" onClick={onClose}>Cancelar</button><button className="he-primary" type="submit" disabled={saving}>{saving ? "Publicando..." : "Publicar partido"} <ArrowRight size={16} /></button></div>
+          {error && <p className="he-alert error" role="alert">{error}</p>}
+          <div className="he-dialog-actions"><button type="button" className="he-ghost" onClick={onClose} disabled={saving}>Cancelar</button><button className="he-primary" type="submit" disabled={saving}>{saving ? "Publicando..." : "Publicar partido"} <ArrowRight size={16} /></button></div>
         </form>
-      </section>
-    </div>
+    </dialog>
   );
 }
 
-function EmptyState({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
-  return <div className="he-empty"><span className="he-empty-icon"><CalendarDays size={23} /></span><h2>{title}</h2><p>{text}</p>{action}</div>;
+function EmptyState({ title, text }: { title: string; text: string }) {
+  return <div className="he-empty"><span className="he-empty-icon"><CalendarDays size={23} /></span><h2>{title}</h2><p>{text}</p></div>;
 }
