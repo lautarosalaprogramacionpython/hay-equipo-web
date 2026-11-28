@@ -74,6 +74,7 @@ function AuthScreen() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,7 +89,7 @@ function AuthScreen() {
       if (!supabase) throw new Error("Supabase no está configurado.");
       if (mode === "signup") {
         const name = String(form.get("name") ?? "").trim();
-        const { error: signUpError } = await supabase.auth.signUp({
+        const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -97,7 +98,18 @@ function AuthScreen() {
           },
         });
         if (signUpError) throw signUpError;
-        setMessage("Cuenta creada. Revisá tu correo para verificar la dirección.");
+        if (data.user?.identities?.length === 0) {
+          setPendingConfirmationEmail(email);
+          setMessage("Ese correo ya tiene una cuenta. Iniciá sesión o restablecé la contraseña; si todavía no lo verificaste, podés reenviar el enlace.");
+        } else if (data.session) {
+          setPendingConfirmationEmail("");
+          setMessage("Cuenta creada y sesión iniciada.");
+        } else if (data.user) {
+          setPendingConfirmationEmail(email);
+          setMessage("Te enviamos un enlace de verificación. Confirmá el correo antes de iniciar sesión.");
+        } else {
+          throw new Error("Supabase no devolvió la cuenta creada. Intentá nuevamente.");
+        }
       } else if (mode === "reset") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: authRedirectUrl,
@@ -106,10 +118,38 @@ function AuthScreen() {
         setMessage("Si existe una cuenta con ese correo, recibirás un enlace para restablecer la contraseña.");
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
-        if (signInError) throw signInError;
+        if (signInError?.code === "email_not_confirmed" || signInError?.message.toLowerCase().includes("email not confirmed")) {
+          setPendingConfirmationEmail(email);
+          setMessage("Tu correo todavía no está verificado. Revisá tu bandeja o pedí un nuevo enlace.");
+        } else if (signInError?.code === "invalid_credentials") {
+          setPendingConfirmationEmail(email);
+          setError("El correo o la contraseña no coinciden. Si acabás de registrarte, podés reenviar la verificación; si ya verificaste tu correo, restablecé la contraseña.");
+        } else if (signInError) {
+          throw signInError;
+        }
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No se pudo completar el acceso.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    if (!supabase || !pendingConfirmationEmail) return;
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: pendingConfirmationEmail,
+        options: { emailRedirectTo: authRedirectUrl },
+      });
+      if (resendError) throw resendError;
+      setMessage("Si la cuenta está pendiente de verificación, enviamos un nuevo enlace. Revisá también la carpeta de spam.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo reenviar el correo de verificación.");
     } finally {
       setBusy(false);
     }
@@ -144,6 +184,7 @@ function AuthScreen() {
           {error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}
           {message && <small role="status" style={{ color: "var(--primary)" }}><CheckCircle2 size={14} /> {message}</small>}
           <button className="button primary full" type="submit" disabled={busy}>{mode === "login" ? "Iniciar sesión" : mode === "signup" ? "Crear cuenta" : "Enviar enlace"} <ArrowRight size={17} /></button>
+          {pendingConfirmationEmail && <button className="button outline full" type="button" onClick={resendConfirmation} disabled={busy}>{busy ? "Enviando..." : "Reenviar correo de verificación"}</button>}
           {mode === "login" && <button className="button outline full" type="button" onClick={() => setMode("reset")} disabled={busy}>Olvidé mi contraseña</button>}
           <button className="button outline full" type="button" onClick={() => setMode(mode === "signup" ? "login" : "signup")} disabled={busy}>
             {mode === "signup" ? "Ya tengo una cuenta" : "Crear una cuenta nueva"}

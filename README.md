@@ -15,6 +15,11 @@ referencia y no se utiliza por la web actual.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
 - Interfaz mobile-first; no usa datos ficticios como fuente de verdad.
 
+El acceso actual usa correo y contraseña, con confirmación y recuperación por email.
+Google OAuth requiere configurar credenciales de Google en Supabase; el acceso por
+teléfono requiere un proveedor SMS y puede generar cargos, así que ninguno se
+presenta como opción activa.
+
 Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF y
 moderación todavía no están disponibles; no se muestran como funcionalidades
 activas en la experiencia principal.
