@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowRight, CheckCircle2, Shield } from "lucide-react";
+import { CourtArtwork, CourtMark } from "./CourtArtwork";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
@@ -37,10 +38,10 @@ export function AuthGate({ children }: { children: (session: Session) => React.R
     return <ConfigurationScreen />;
   }
   if (loading) {
-    return <div className="login-screen"><div className="login-card"><h2>Cargando sesión...</h2></div></div>;
+    return <AccessLayout><section className="login-card" role="status"><h2>Cargando sesión…</h2></section></AccessLayout>;
   }
   if (sessionError) {
-    return <div className="login-screen"><div className="login-card"><h2>No se pudo iniciar</h2><p>{sessionError}</p><button className="button outline full" onClick={() => window.location.reload()}>Volver a intentar</button></div></div>;
+    return <AccessLayout><section className="login-card"><h2>No se pudo iniciar</h2><p role="alert">{sessionError}</p><button className="button outline full" onClick={() => window.location.reload()}>Volver a intentar</button></section></AccessLayout>;
   }
   if (recoveringPassword && session) {
     return <PasswordUpdateScreen onDone={() => setRecoveringPassword(false)} />;
@@ -53,16 +54,32 @@ export function AuthGate({ children }: { children: (session: Session) => React.R
 
 function ConfigurationScreen() {
   return (
-    <div className="login-screen">
+    <AccessLayout>
+      <section className="login-card" aria-labelledby="access-unavailable">
+        <span className="access-status-icon"><Shield size={25} aria-hidden="true" /></span>
+        <h2 id="access-unavailable">El acceso todavía no está disponible</h2>
+        <p>Esta versión del sitio no tiene habilitada la conexión para iniciar sesión o crear una cuenta.</p>
+      </section>
+    </AccessLayout>
+  );
+}
+
+function AccessLayout({ children }: { children: ReactNode }) {
+  return (
+    <main className="login-screen">
       <div className="login-layout">
-        <section className="login-card">
-          <Shield size={28} />
-          <h2>Conectá Supabase</h2>
-          <p>Esta instancia todavía no tiene credenciales públicas configuradas.</p>
-          <small>Creá <code>frontend/.env.local</code> con <code>VITE_SUPABASE_URL</code> y <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>, luego reiniciá Vite.</small>
+        <section className="login-hero" aria-labelledby="access-heading">
+          <div className="login-brand"><CourtMark /><span>PÁDEL <i aria-hidden="true">/</i> TENIS</span></div>
+          <div className="login-hero-copy">
+            <p className="eyebrow">COMUNIDAD DE CANCHA · ARGENTINA</p>
+            <h1 id="access-heading">El próximo partido <em>empieza acá.</em></h1>
+            <p>Encontrá con quién jugar al pádel o al tenis y organizá tu próximo encuentro.</p>
+          </div>
+          <CourtArtwork className="login-court" />
         </section>
+        <div className="login-content">{children}</div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -110,17 +127,10 @@ function AuthScreen() {
   }
 
   return (
-    <div className="login-screen">
-      <div className="login-brand"><div className="brand-mark"><span>HE</span><i /></div><strong>hay equipo</strong></div>
-      <div className="login-layout">
-        <div className="login-hero">
-          <div className="eyebrow"><span className="live-dot" /> UNA COMUNIDAD QUE SE MUEVE</div>
-          <h1>El próximo partido <em>empieza acá.</em></h1>
-          <p>Encontrá jugadores, armá tu equipo y hacé que el deporte pase de idea a cancha.</p>
-        </div>
+    <AccessLayout>
         <form className="login-card" onSubmit={submit}>
           <span className="pill lime">{mode === "login" ? "INICIAR SESIÓN" : mode === "signup" ? "CREAR CUENTA" : "RECUPERAR ACCESO"}</span>
-          <h2>{mode === "login" ? "Entrá a la cancha" : mode === "signup" ? "Sumate a Hay Equipo" : "Restablecé tu contraseña"}</h2>
+          <h2>{mode === "login" ? "Entrá a la cancha" : mode === "signup" ? "Creá tu cuenta" : "Restablecé tu contraseña"}</h2>
           {mode === "reset" && <p>Te enviaremos instrucciones al correo de tu cuenta.</p>}
           {mode === "signup" && <label className="field-label">Tu nombre<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
           <label className="field-label">Correo electrónico<input name="email" type="email" required autoComplete="email" /></label>
@@ -133,8 +143,7 @@ function AuthScreen() {
             {mode === "signup" ? "Ya tengo una cuenta" : "Crear una cuenta nueva"}
           </button>
         </form>
-      </div>
-    </div>
+    </AccessLayout>
   );
 }
 
@@ -169,7 +178,7 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="login-screen">
+    <AccessLayout>
       <form className="login-card" onSubmit={submit}>
         <h2>Nueva contraseña</h2>
         {complete ? <><p>La contraseña se actualizó correctamente.</p><button className="button primary full" type="button" onClick={onDone}>Continuar</button></> : <>
@@ -179,6 +188,6 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
           <button className="button primary full" type="submit" disabled={busy}>{busy ? "Actualizando..." : "Guardar contraseña"}</button>
         </>}
       </form>
-    </div>
+    </AccessLayout>
   );
 }

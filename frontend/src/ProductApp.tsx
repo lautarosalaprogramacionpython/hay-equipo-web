@@ -12,11 +12,11 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react";
+import { CourtArtwork, CourtMark, SportArtwork } from "./CourtArtwork";
 import { supabase } from "./supabase";
 import "./product.css";
 
@@ -168,7 +168,7 @@ export function ProductApp({ session }: { session: Session }) {
           .select("match_id,player_id,attendance_status")
           .in("match_id", foundMatches.map((item) => item.id));
         if (participantResult.error) throw participantResult.error;
-        const participantMap: Record<string, Participant[]> = {};
+        const participantMap: Record<string, Participant[]> = Object.fromEntries(foundMatches.map((match) => [match.id, []]));
         for (const row of (participantResult.data ?? []) as Participant[]) {
           participantMap[row.match_id] = [...(participantMap[row.match_id] ?? []), row];
         }
@@ -372,8 +372,7 @@ export function ProductApp({ session }: { session: Session }) {
     <div className="he-app">
       <header className="he-header">
         <a className="he-brand" href="/" aria-label="Hay Equipo, inicio">
-          <span className="he-brand-mark">HE</span>
-          <span><b>hay equipo</b><small>pádel · tenis</small></span>
+          <CourtMark />
         </a>
         <nav className="he-nav" aria-label="Secciones">
           <button className={tab === "matches" ? "active" : ""} aria-current={tab === "matches" ? "page" : undefined} onClick={() => setTab("matches")}><CalendarDays size={18} /> Partidos</button>
@@ -385,8 +384,9 @@ export function ProductApp({ session }: { session: Session }) {
 
       <main className="he-main">
         <section className="he-welcome">
+          <CourtArtwork className="welcome-court" />
           <div>
-            <p className="he-kicker"><Sparkles size={15} /> EL PRÓXIMO PARTIDO EMPIEZA ACÁ</p>
+            <p className="he-kicker">PÁDEL / TENIS</p>
             <h1 ref={pageHeadingRef} tabIndex={-1}>{tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : "Tu perfil deportivo."}</h1>
             <p className="he-lede">Una comunidad para conectar, coordinar y salir a jugar.</p>
           </div>
@@ -428,12 +428,15 @@ export function ProductApp({ session }: { session: Session }) {
               const isFull = confirmed >= match.max_participants;
               return (
                 <article className="he-match-card" key={match.id}>
-                  <div className={`he-sport-icon ${match.sport}`} aria-hidden="true">{match.sport === "padel" ? "P" : "T"}</div>
+                  <div className={`he-sport-icon ${match.sport}`}><SportArtwork sport={match.sport} /></div>
                   <div className="he-match-body">
                     <div className="he-match-title"><span className={`he-status ${match.status}`}>{match.status === "confirmed" ? "Confirmado" : "Abierto"}</span><span>{sportNames[match.sport]}</span><span>·</span><span>{modalityNames[match.modality] ?? match.modality}</span></div>
                     <h2>{sportNames[match.sport]} {modalityNames[match.modality] ? `· ${modalityNames[match.modality].toLowerCase()}` : ""}</h2>
                     <div className="he-match-meta"><span><CalendarDays size={15} />{formatDate(match.scheduled_at)}</span><span><MapPin size={15} />{match.zone}</span>{match.level && <span><SlidersHorizontal size={15} />Nivel {match.level.toLowerCase()}</span>}</div>
-                    <div className="he-participants"><UsersRound size={15} /> {confirmed}/{match.max_participants} lugares confirmados · {pending.length} solicitudes</div>
+                    {Object.hasOwn(participants, match.id) && <div className="he-participants">
+                      <span className="he-capacity" aria-hidden="true">{Array.from({ length: match.max_participants }, (_, index) => <span className={index < confirmed ? "filled" : undefined} key={index} />)}</span>
+                      <span>{confirmed}/{match.max_participants} lugares confirmados · {pending.length} solicitudes</span>
+                    </div>}
                     {isCreator && pending.length > 0 && <div className="he-requests"><b>Solicitudes recibidas</b>{pending.map((participant) => <div className="he-request" key={participant.player_id}><span>{playerNames[participant.player_id] ?? "Jugador"}</span><button onClick={() => void updateRequest(participant, "confirmed")} disabled={saving || isFull}>Aceptar</button><button className="he-reject" onClick={() => void updateRequest(participant, "declined")} disabled={saving}>Rechazar</button></div>)}</div>}
                   </div>
                   <div className="he-match-action">
