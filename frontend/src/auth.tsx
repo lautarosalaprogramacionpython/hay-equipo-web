@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { ArrowRight, CheckCircle2, Shield } from "lucide-react";
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 const authRedirectUrl =
@@ -132,7 +132,7 @@ function AuthScreen() {
           {mode === "reset" && <p>Te enviaremos instrucciones al correo de tu cuenta.</p>}
           {mode === "signup" && <label className="field-label">Tu nombre<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
           <label className="field-label">Correo electrónico<input name="email" type="email" required autoComplete="email" /></label>
-          {mode !== "reset" && <label className="field-label">Contraseña<input name="password" type="password" required minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>}
+          {mode !== "reset" && <PasswordField name="password" label="Contraseña" autoComplete={mode === "login" ? "current-password" : "new-password"} />}
           {error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}
           {message && <small role="status" style={{ color: "var(--primary)" }}><CheckCircle2 size={14} /> {message}</small>}
           <button className="button primary full" type="submit" disabled={busy}>{mode === "login" ? "Iniciar sesión" : mode === "signup" ? "Crear cuenta" : "Enviar enlace"} <ArrowRight size={17} /></button>
@@ -143,6 +143,31 @@ function AuthScreen() {
         </form>
       </div>
     </div>
+  );
+}
+
+function PasswordField({ name, label, autoComplete }: {
+  name: string;
+  label: string;
+  autoComplete: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label className="field-label">
+      {label}
+      <span className="password-control">
+        <input name={name} type={visible ? "text" : "password"} required minLength={8} autoComplete={autoComplete} />
+        <button
+          className="password-toggle"
+          type="button"
+          aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </span>
+    </label>
   );
 }
 
@@ -181,8 +206,8 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
       <form className="login-card" onSubmit={submit}>
         <h2>Nueva contraseña</h2>
         {complete ? <><p>La contraseña se actualizó correctamente.</p><button className="button primary full" type="button" onClick={onDone}>Continuar</button></> : <>
-          <label className="field-label">Contraseña nueva<input name="password" type="password" minLength={8} required autoComplete="new-password" /></label>
-          <label className="field-label">Repetí la contraseña<input name="confirmation" type="password" minLength={8} required autoComplete="new-password" /></label>
+          <PasswordField name="password" label="Contraseña nueva" autoComplete="new-password" />
+          <PasswordField name="confirmation" label="Repetí la contraseña" autoComplete="new-password" />
           {error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}
           <button className="button primary full" type="submit" disabled={busy}>{busy ? "Actualizando..." : "Guardar contraseña"}</button>
         </>}

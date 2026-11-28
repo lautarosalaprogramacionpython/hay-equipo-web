@@ -155,6 +155,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .login-card .pill { width: fit-content; padding: 6px 9px; border-radius: 20px; background: #eef3ff; color: var(--he-blue); font-size: 9px; font-weight: 800; letter-spacing: .08em; }
 .login-card .field-label { display: grid; gap: 6px; color: #475467; font-size: 12px; font-weight: 700; }
 .login-card .field-label input { min-height: 43px; padding: 10px 12px; border: 1px solid #d8e0ec; border-radius: 10px; background: #fff; color: var(--he-navy); font-size: 13px; }
+.password-control { position: relative; display: flex; align-items: center; }
+.password-control input { width: 100%; padding-right: 48px !important; }
+.password-toggle { position: absolute; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 9px; background: transparent; color: #667085; }
+.password-toggle:hover { background: #f5f7fa; color: var(--he-blue); }
 .login-card .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 43px; border-radius: 10px; font-size: 13px; font-weight: 750; cursor: pointer; }
 .login-card .button.primary { border: 0; background: var(--he-blue); color: white; }
 .login-card .button.primary:hover { background: #174be5; }
