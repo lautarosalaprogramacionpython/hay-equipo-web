@@ -17,6 +17,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import { CourtArtwork } from "./CourtArtwork";
 import { supabase } from "./supabase";
 import "./product.css";
 
@@ -356,8 +357,8 @@ export function ProductApp({ session }: { session: Session }) {
   return (
     <div className="he-app">
       <header className="he-header">
-        <a className="he-brand" href="/" aria-label="Hay Equipo, inicio">
-          <span className="he-brand-mark">HE</span>
+        <a className="he-brand" href={import.meta.env.BASE_URL} aria-label="Hay Equipo, inicio">
+          <img className="he-brand-mark" src={`${import.meta.env.BASE_URL}cancha-mark.svg`} alt="" />
           <span><b>hay equipo</b><small>pádel · tenis</small></span>
         </a>
         <nav className="he-nav" aria-label="Secciones">
@@ -375,6 +376,7 @@ export function ProductApp({ session }: { session: Session }) {
             <h1>{tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : "Tu perfil deportivo."}</h1>
             <p className="he-lede">Una comunidad para conectar, coordinar y salir a jugar.</p>
           </div>
+          <CourtArtwork className="he-welcome-court" />
           {tab === "matches" && <button className="he-primary" onClick={() => { setError(""); setMatchFormOpen(true); }}><Plus size={18} /> Publicar partido</button>}
         </section>
 
@@ -413,7 +415,7 @@ export function ProductApp({ session }: { session: Session }) {
               const isFull = confirmed >= match.max_participants;
               return (
                 <article className="he-match-card" key={match.id}>
-                  <div className={`he-sport-icon ${match.sport}`} aria-hidden="true">{match.sport === "padel" ? "P" : "T"}</div>
+                  <div className={`he-sport-icon ${match.sport}`} aria-hidden="true"><SportGlyph sport={match.sport} /></div>
                   <div className="he-match-body">
                     <div className="he-match-title"><span className={`he-status ${match.status}`}>{match.status === "confirmed" ? "Confirmado" : "Abierto"}</span><span>{sportNames[match.sport]}</span><span>·</span><span>{modalityNames[match.modality] ?? match.modality}</span></div>
                     <h2>{sportNames[match.sport]} {modalityNames[match.modality] ? `· ${modalityNames[match.modality].toLowerCase()}` : ""}</h2>
@@ -436,6 +438,23 @@ export function ProductApp({ session }: { session: Session }) {
 
       {matchFormOpen && <MatchDialog saving={saving} onClose={() => setMatchFormOpen(false)} onSubmit={createMatch} />}
     </div>
+  );
+}
+
+function SportGlyph({ sport }: { sport: Sport }) {
+  return sport === "padel" ? (
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <ellipse cx="15" cy="13" rx="9" ry="11" fill="none" stroke="currentColor" strokeWidth="2.5" />
+      <path d="m20 21 8 9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="12" cy="10" r="1" fill="#dcff70" />
+      <circle cx="18" cy="14" r="1" fill="#dcff70" />
+      <circle cx="12" cy="17" r="1" fill="#dcff70" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <circle cx="18" cy="18" r="13" fill="none" stroke="currentColor" strokeWidth="2.5" />
+      <path d="M8 10c6 2 9 7 9 16m11-16c-6 2-9 7-9 16" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
   );
 }
 

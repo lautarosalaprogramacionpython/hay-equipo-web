@@ -1,12 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
+import { CourtArtwork } from "./CourtArtwork";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-const authRedirectUrl =
-  window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-    ? window.location.origin
-    : "https://salepartido.netlify.app";
+const authRedirectUrl = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
 
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -119,13 +117,23 @@ function AuthScreen() {
 
   return (
     <div className="login-screen">
-      <div className="login-brand"><div className="brand-mark"><span>HE</span><i /></div><strong>hay equipo</strong></div>
       <div className="login-layout">
-        <div className="login-hero">
-          <div className="eyebrow"><span className="live-dot" /> UNA COMUNIDAD QUE SE MUEVE</div>
-          <h1>El próximo partido <em>empieza acá.</em></h1>
-          <p>Encontrá jugadores, armá tu equipo y hacé que el deporte pase de idea a cancha.</p>
-        </div>
+        <section className="login-hero">
+          <div className="login-hero-top">
+            <a className="login-brand" href={import.meta.env.BASE_URL} aria-label="Hay Equipo, inicio">
+              <img src={`${import.meta.env.BASE_URL}cancha-mark.svg`} alt="" />
+              <span>hay equipo</span>
+            </a>
+            <span className="login-sports"><b>PÁDEL</b><i>/</i><b>TENIS</b></span>
+          </div>
+          <div className="login-hero-copy">
+            <div className="eyebrow"><span className="live-dot" /> COMUNIDAD DE CANCHA · ARGENTINA</div>
+            <h1><span>El próximo<br />partido</span><em>empieza acá.</em></h1>
+            <p>Encontrá con quién jugar al pádel o al tenis y organizá tu próximo encuentro.</p>
+          </div>
+          <CourtArtwork className="login-court-art" />
+          <span className="login-hero-caption">UNA COMUNIDAD QUE SE MUEVE</span>
+        </section>
         <form className="login-card" onSubmit={submit}>
           <span className="pill lime">{mode === "login" ? "INICIAR SESIÓN" : mode === "signup" ? "CREAR CUENTA" : "RECUPERAR ACCESO"}</span>
           <h2>{mode === "login" ? "Entrá a la cancha" : mode === "signup" ? "Sumate a Hay Equipo" : "Restablecé tu contraseña"}</h2>

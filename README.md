@@ -25,7 +25,8 @@ activas en la experiencia principal.
 | --- | --- |
 | Esquema Supabase | Aplicadas las migraciones de pádel/tenis, seguridad y solicitudes a partidos. |
 | Web | MVP implementado; compilación de producción verificada. |
-| Netlify | Sitio configurado en `https://salepartido.netlify.app/`; confirmar el último despliegue tras actualizar `main`. |
+| GitHub Pages | Publicación automatizada desde `main` en `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`. |
+| Netlify | `https://salepartido.netlify.app/` permanece en línea, pero los nuevos despliegues de producción están pausados por el plan del equipo. |
 | Prueba con usuarios | Pendiente validar registro, correo, perfil y coordinación entre dos cuentas reales. |
 
 ## Desarrollo local
@@ -44,21 +45,24 @@ una pantalla de configuración y no iniciará una sesión ficticia.
 
 ## Datos y despliegue
 
-El proyecto incluye `netlify.toml`: Netlify compila `frontend` y publica
-`frontend/dist` al desplegar la rama `main`. Configurá en Netlify las variables
-`VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (Project URL y publishable
-key de Supabase). No cargues `service_role`, contraseñas ni claves privadas.
+GitHub Actions compila `frontend` y publica `frontend/dist` en GitHub Pages al
+actualizar la rama `main`. El build usa `GITHUB_PAGES=true` para resolver
+correctamente los recursos bajo `/hay-equipo-web/`. Netlify sigue configurado
+por `netlify.toml`, pero no se usa como destino de producción mientras los
+despliegues del equipo sigan pausados.
 
 En Supabase, configurar Authentication → URL Configuration:
 
-- Site URL: `https://salepartido.netlify.app`.
-- Redirect URL adicional para desarrollo: `http://localhost:5173/**`.
-- Permitir también `https://salepartido.netlify.app/**` y probar confirmación y recuperación de contraseña.
+- Site URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
+- Redirect URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/**`.
+- Para desarrollo local, permitir también `http://localhost:5173/**`.
+- Probar confirmación y recuperación de contraseña en el dominio publicado.
 
-El repositorio está conectado a GitHub y Netlify. Publicar los cambios locales
-en `main` inicia un nuevo despliegue; antes de invitar usuarios, confirmar que
-el sitio muestra la nueva aplicación y que las variables de entorno están
-cargadas en Netlify.
+El repositorio es público y la clave publishable de Supabase se inyecta en el
+workflow de Pages; no agregues `service_role`, contraseñas ni claves privadas.
+Antes de invitar usuarios, confirmar que el workflow terminó correctamente,
+que Supabase permite las URLs anteriores y probar registro, perfil y partidos
+con dos cuentas reales.
 El plan gratuito de hosting/database puede servir para comenzar, sujeto a sus
 límites, pausas y políticas vigentes; revisar consumo antes de abrir el acceso.
 
