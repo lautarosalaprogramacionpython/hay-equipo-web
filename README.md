@@ -16,14 +16,24 @@ referencia y no se utiliza por la web actual.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
 - Interfaz mobile-first; no usa datos ficticios como fuente de verdad.
 
-El acceso admite correo/contraseña y ya incluye el botón de Google. Google OAuth
-no cobra por inicio de sesión, pero requiere el alta única de un cliente OAuth;
-el acceso por teléfono no está habilitado porque el envío de SMS puede generar
+El registro y la recuperación usan Supabase Auth con flujo PKCE y redirección
+al dominio publicado; el formulario de registro valida la repetición de la
+contraseña. La URL pública se comprueba durante el build de GitHub Pages para
+evitar volver a enviar enlaces a `localhost`. Google OAuth se muestra solo si
+`VITE_GOOGLE_OAUTH_ENABLED=true` y el proveedor está habilitado en Supabase.
+El acceso por teléfono no está habilitado porque el envío de SMS puede generar
 cargos.
 
-Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF y
-moderación todavía no están disponibles. El Muro permite publicaciones de
-texto, pero aún no incluye reacciones, comentarios ni imágenes.
+Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF,
+equipos, torneos y moderación todavía no están disponibles en la web. El Muro
+permite publicaciones de texto, pero aún no incluye reacciones, comentarios ni
+imágenes. La aplicación Flutter de referencia usa Firebase para su perfil de
+producción y `SharedPreferences`/datos semilla para las pantallas de
+demostración; no comparte identidad ni backend con esta web Supabase.
+
+La brecha completa entre ambas aplicaciones y los pendientes para abrir el
+producto a usuarios se detallan en [paridad móvil/web](docs/WEB_MOBILE_PARITY.md),
+[readiness](docs/PRODUCTION_READINESS.md) y [pruebas](docs/TESTING_REPORT.md).
 
 ## Estado de publicación
 
@@ -62,7 +72,9 @@ En Supabase, configurar Authentication → URL Configuration:
 - Site URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
 - Redirect URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/**`.
 - Para desarrollo local, permitir también `http://localhost:5173/**`.
-- Probar confirmación y recuperación de contraseña en el dominio publicado.
+- Luego de publicar, solicitar enlaces nuevos y probar confirmación y
+  recuperación en el dominio publicado. Los enlaces antiguos que apuntan a
+  `localhost:3000` no se corrigen retroactivamente.
 
 Para habilitar Google, creá un cliente OAuth de tipo Web en [Google Auth Platform](https://console.cloud.google.com/auth/clients):
 

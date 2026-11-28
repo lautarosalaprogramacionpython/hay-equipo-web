@@ -10,5 +10,12 @@ export const isSupabaseConfigured =
   !supabasePublishableKey?.includes("your-publishable");
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabasePublishableKey!)
+  ? createClient(supabaseUrl!, supabasePublishableKey!, {
+      auth: {
+        flowType: "pkce",
+        detectSessionInUrl: true,
+        autoRefreshToken: true,
+        persistSession: true,
+      },
+    })
   : null;

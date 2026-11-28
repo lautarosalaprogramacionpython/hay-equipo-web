@@ -4,7 +4,22 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-const authRedirectUrl = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+function getAuthRedirectUrl(): string {
+  const configuredUrl = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
+  const redirectUrl = new URL(configuredUrl || import.meta.env.BASE_URL, window.location.origin);
+
+  if (
+    configuredUrl &&
+    import.meta.env.PROD &&
+    (redirectUrl.origin !== window.location.origin || redirectUrl.pathname !== import.meta.env.BASE_URL)
+  ) {
+    throw new Error("La URL pública de autenticación no coincide con el sitio desplegado.");
+  }
+
+  return redirectUrl.toString();
+}
+
+const authRedirectUrl = getAuthRedirectUrl();
 const googleAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
 
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
@@ -19,18 +34,20 @@ export function AuthGate({ children }: { children: (session: Session) => React.R
       return;
     }
 
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setSessionError(error.message);
-      setSession(data.session);
-      setLoading(false);
-    }).catch((error: unknown) => {
-      setSessionError(error instanceof Error ? error.message : "No se pudo validar la sesión.");
+    let sessionResolvedByEvent = false;
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      sessionResolvedByEvent = true;
+      setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") setRecoveringPassword(true);
       setLoading(false);
     });
 
-    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === "PASSWORD_RECOVERY") setRecoveringPassword(true);
+    void supabase.auth.getSession().then(({ data: sessionData, error }) => {
+      if (error) setSessionError(error.message);
+      if (!sessionResolvedByEvent) setSession(sessionData.session);
+      setLoading(false);
+    }).catch((error: unknown) => {
+      setSessionError(error instanceof Error ? error.message : "No se pudo validar la sesión.");
       setLoading(false);
     });
 
@@ -89,6 +106,8 @@ function AuthScreen() {
     try {
       if (!supabase) throw new Error("Supabase no está configurado.");
       if (mode === "signup") {
+        const confirmation = String(form.get("password_confirmation") ?? "");
+        if (password !== confirmation) throw new Error("Las contraseñas no coinciden.");
         const name = String(form.get("name") ?? "").trim();
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
@@ -220,6 +239,7 @@ function AuthScreen() {
           {mode === "signup" && <label className="field-label">Tu nombre<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
           <label className="field-label">Correo electrónico<input name="email" type="email" required autoComplete="email" /></label>
           {mode !== "reset" && <PasswordField name="password" label="Contraseña" autoComplete={mode === "login" ? "current-password" : "new-password"} />}
+          {mode === "signup" && <PasswordField name="password_confirmation" label="Repetí la contraseña" autoComplete="new-password" />}
           {error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}
           {message && <small role="status" style={{ color: "var(--primary)" }}><CheckCircle2 size={14} /> {message}</small>}
           <button className="button primary full" type="submit" disabled={busy}>{mode === "login" ? "Iniciar sesión" : mode === "signup" ? "Crear cuenta" : "Enviar enlace"} <ArrowRight size={17} /></button>
