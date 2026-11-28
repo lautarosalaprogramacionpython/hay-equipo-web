@@ -155,6 +155,30 @@ function AuthScreen() {
     }
   }
 
+  async function continueWithGoogle() {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      if (!supabase) throw new Error("Supabase no está configurado.");
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: authRedirectUrl },
+      });
+      if (oauthError) {
+        const detail = oauthError.message.toLowerCase();
+        if (detail.includes("provider") && (detail.includes("not enabled") || detail.includes("unsupported"))) {
+          throw new Error("Google todavía no está activado en Supabase. Configurá el proveedor Google para habilitar este acceso.");
+        }
+        throw oauthError;
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "No se pudo iniciar sesión con Google.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="login-screen">
       <div className="login-layout">
@@ -177,6 +201,13 @@ function AuthScreen() {
         <form className="login-card" onSubmit={submit}>
           <span className="pill lime">{mode === "login" ? "INICIAR SESIÓN" : mode === "signup" ? "CREAR CUENTA" : "RECUPERAR ACCESO"}</span>
           <h2>{mode === "login" ? "Entrá a la cancha" : mode === "signup" ? "Sumate a Hay Equipo" : "Restablecé tu contraseña"}</h2>
+          {mode !== "reset" && <>
+            <button className="button outline full google-button" type="button" onClick={continueWithGoogle} disabled={busy}>
+              <span className="google-mark" aria-hidden="true">G</span>
+              Continuar con Google
+            </button>
+            <small className="auth-divider">o continuá con tu correo</small>
+          </>}
           {mode === "reset" && <p>Te enviaremos instrucciones al correo de tu cuenta.</p>}
           {mode === "signup" && <label className="field-label">Tu nombre<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
           <label className="field-label">Correo electrónico<input name="email" type="email" required autoComplete="email" /></label>

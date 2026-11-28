@@ -15,10 +15,10 @@ referencia y no se utiliza por la web actual.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
 - Interfaz mobile-first; no usa datos ficticios como fuente de verdad.
 
-El acceso actual usa correo y contraseña, con confirmación y recuperación por email.
-Google OAuth requiere configurar credenciales de Google en Supabase; el acceso por
-teléfono requiere un proveedor SMS y puede generar cargos, así que ninguno se
-presenta como opción activa.
+El acceso admite correo/contraseña y ya incluye el botón de Google. Google OAuth
+no cobra por inicio de sesión, pero requiere el alta única de un cliente OAuth;
+el acceso por teléfono no está habilitado porque el envío de SMS puede generar
+cargos.
 
 Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF y
 moderación todavía no están disponibles; no se muestran como funcionalidades
@@ -62,6 +62,13 @@ En Supabase, configurar Authentication → URL Configuration:
 - Redirect URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/**`.
 - Para desarrollo local, permitir también `http://localhost:5173/**`.
 - Probar confirmación y recuperación de contraseña en el dominio publicado.
+
+Para habilitar Google, creá un cliente OAuth de tipo Web en [Google Auth Platform](https://console.cloud.google.com/auth/clients):
+
+- Origen JavaScript autorizado: `https://lautarosalaprogramacionpython.github.io`.
+- URI de redirección autorizada: `https://zcpmmsvbrduqkrzcwpjj.supabase.co/auth/v1/callback`.
+- En Supabase, Authentication → Sign In / Providers → Google, pegá el Client ID y Client Secret. No los agregues al código, GitHub ni a variables `VITE_*`.
+- Si la pantalla de consentimiento queda en modo Testing, agregá allí las cuentas que podrán probarlo.
 
 El repositorio es público y la clave publishable de Supabase se inyecta en el
 workflow de Pages; no agregues `service_role`, contraseñas ni claves privadas.

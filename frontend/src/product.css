@@ -442,6 +442,8 @@ body { background: #f2f5fc; }
 .login-card .button.primary { background: var(--he-blue); box-shadow: 0 7px 16px rgba(36,91,255,.18); }
 .login-card .button.primary:hover { background: #174be5; }
 .login-card .button.outline:hover { background: #f7f9fd; border-color: #d3dcef; }
+.login-card .auth-divider { margin: -5px 0 0; text-align: center; }
+.google-mark { color: #4285f4; font-size: 17px; font-weight: 850; }
 .password-toggle { height: 38px; }
 
 @media (max-width: 900px) {
