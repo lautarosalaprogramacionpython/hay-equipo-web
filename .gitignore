@@ -12,6 +12,8 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+backend/
+legacy/
 *.db
 *.sqlite3
 .DS_Store
