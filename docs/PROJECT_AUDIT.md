@@ -2,8 +2,8 @@
 
 ## Arquitectura elegida
 
-La web React/TypeScript será la implementación principal. Supabase será la
-plataforma de autenticación y PostgreSQL para datos compartidos.
+La web React/TypeScript es la implementación principal. Supabase provee
+autenticación y PostgreSQL para datos compartidos.
 
 `legacy/flutter/` se conserva como referencia visual y funcional; no debe
 usarse como fuente de verdad ni desplegarse como producto simultáneo.
@@ -16,20 +16,16 @@ usarse como fuente de verdad ni desplegarse como producto simultáneo.
 - Flutter tenía Firebase y SharedPreferences, pero no estaba conectado a la web.
 - Una migración Supabase heredada contenía tablas de fútbol y RLS parcial.
 
-## Base implementada
+## Estado actual
 
-- Cliente Supabase en el frontend.
-- Acceso con correo y contraseña.
-- Registro con verificación de correo compatible con Supabase Auth.
-- Perfil por usuario.
-- Migración inicial para pádel, tenis, perfiles, publicaciones y partidos.
-- RLS para registros personales y publicaciones.
+- **Base de datos — lista:** tres migraciones aplicadas en Supabase: esquema, seguridad de funciones y coordinación de partidos.
+- **Web — implementada:** autenticación, perfiles, búsqueda de jugadores y partidos de pádel/tenis con solicitudes y aprobación.
+- **Compilación — verificada:** `npm run build` termina correctamente.
+- **Despliegue — pendiente de actualización:** publicar los cambios locales en `main` y confirmar el nuevo build de Netlify en `https://salepartido.netlify.app/`.
+- **Prueba real — pendiente:** validar registro/correo y el flujo de partido con dos cuentas.
 
-## Pendiente inmediato
+## Fuera del MVP actual
 
-- Crear el proyecto Supabase y aplicar la migración.
-- Confirmar URL de sitio y redirects.
-- Completar tipos deportivos y modalidades en toda la interfaz.
-- Implementar datos reales de partidos y participantes.
-- Reemplazar las vistas aún basadas en estructuras heredadas de fútbol.
-- Incorporar chat, historias, PDF, estadísticas y administración por fases.
+No están implementados chat, historias, resultados confirmados, Pasaporte
+Deportivo, exportación PDF ni moderación. Incorporarlos por fases, sin anunciarlos
+como funciones disponibles antes de terminarlos.
