@@ -3,6 +3,11 @@ import type { Session } from "@supabase/supabase-js";
 import { ArrowRight, CheckCircle2, Shield } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
+const authRedirectUrl =
+  window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? window.location.origin
+    : "https://salepartido.netlify.app";
+
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,13 +93,16 @@ function AuthScreen() {
         const { error: signUpError } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { display_name: name } },
+          options: {
+            data: { display_name: name },
+            emailRedirectTo: authRedirectUrl,
+          },
         });
         if (signUpError) throw signUpError;
         setMessage("Cuenta creada. Revisá tu correo para verificar la dirección.");
       } else if (mode === "reset") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/`,
+          redirectTo: authRedirectUrl,
         });
         if (resetError) throw resetError;
         setMessage("Si existe una cuenta con ese correo, recibirás un enlace para restablecer la contraseña.");
