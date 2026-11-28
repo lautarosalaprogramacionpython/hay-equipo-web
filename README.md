@@ -53,6 +53,7 @@ cd frontend
 npm install
 copy .env.example .env.local
 # Configurá VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY
+npm test
 npm run dev
 ```
 

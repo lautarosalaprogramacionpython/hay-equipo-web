@@ -2,31 +2,39 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
+import {
+  clearAuthCallbackUrl,
+  getAuthRedirectUrl,
+  hasAuthCallbackError,
+  type AuthRedirectFlow,
+} from "./authRedirect";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-function getAuthRedirectUrl(): string {
-  const configuredUrl = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
-  const redirectUrl = new URL(configuredUrl || import.meta.env.BASE_URL, window.location.origin);
-
-  if (
-    configuredUrl &&
-    import.meta.env.PROD &&
-    (redirectUrl.origin !== window.location.origin || redirectUrl.pathname !== import.meta.env.BASE_URL)
-  ) {
-    throw new Error("La URL pública de autenticación no coincide con el sitio desplegado.");
-  }
-
-  return redirectUrl.toString();
+function authRedirectUrl(flow: AuthRedirectFlow): string {
+  return getAuthRedirectUrl(flow, {
+    baseUrl: import.meta.env.BASE_URL,
+    origin: window.location.origin,
+    publicSiteUrl: import.meta.env.VITE_PUBLIC_SITE_URL,
+    isProduction: import.meta.env.PROD,
+  });
 }
 
-const authRedirectUrl = getAuthRedirectUrl();
 const googleAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
 
 export function AuthGate({ children }: { children: (session: Session) => React.ReactNode }) {
+  const [callbackFlow] = useState<AuthRedirectFlow | null>(() => {
+    const flow = new URLSearchParams(window.location.search).get("auth_flow");
+    return flow === "signup" || flow === "recovery" || flow === "oauth" || flow === "callback" ? flow : null;
+  });
+  const [callbackHasCode] = useState(() => new URLSearchParams(window.location.search).has("code"));
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [recoveringPassword, setRecoveringPassword] = useState(false);
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
   const [sessionError, setSessionError] = useState("");
+  const [callbackError, setCallbackError] = useState(() =>
+    hasAuthCallbackError() ? "No se pudo completar el acceso. El enlace puede haber vencido o ya haberse utilizado." : "",
+  );
 
   useEffect(() => {
     if (!supabase) {
@@ -34,25 +42,59 @@ export function AuthGate({ children }: { children: (session: Session) => React.R
       return;
     }
 
+    if (hasAuthCallbackError()) clearAuthCallbackUrl();
+
     let sessionResolvedByEvent = false;
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (
+        event === "INITIAL_SESSION" &&
+        callbackFlow === "recovery" &&
+        callbackHasCode &&
+        !nextSession
+      ) {
+        return;
+      }
+
       sessionResolvedByEvent = true;
       setSession(nextSession);
-      if (event === "PASSWORD_RECOVERY") setRecoveringPassword(true);
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveringPassword(true);
+        setCallbackError("");
+        clearAuthCallbackUrl();
+      } else if (event === "SIGNED_IN" && nextSession) {
+        setRecoveringPassword(false);
+        setCallbackError("");
+        if (callbackFlow === "signup" && callbackHasCode && nextSession.user.email_confirmed_at) {
+          setEmailConfirmed(true);
+        }
+        clearAuthCallbackUrl();
+      } else if (
+        event === "INITIAL_SESSION" &&
+        callbackFlow === "recovery" &&
+        !callbackHasCode &&
+        !nextSession
+      ) {
+        setCallbackError("El enlace para recuperar la contraseña venció o no es válido. Solicitá uno nuevo.");
+        clearAuthCallbackUrl();
+      }
       setLoading(false);
     });
 
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
-      if (error) setSessionError(error.message);
+      if (error) setSessionError("No pudimos comprobar la sesión. Revisá tu conexión e intentá nuevamente.");
       if (!sessionResolvedByEvent) setSession(sessionData.session);
+      if (callbackFlow === "recovery" && !sessionData.session) {
+        setCallbackError("El enlace para recuperar la contraseña venció o no es válido. Solicitá uno nuevo.");
+        clearAuthCallbackUrl();
+      }
       setLoading(false);
-    }).catch((error: unknown) => {
-      setSessionError(error instanceof Error ? error.message : "No se pudo validar la sesión.");
+    }).catch(() => {
+      setSessionError("No pudimos comprobar la sesión. Revisá tu conexión e intentá nuevamente.");
       setLoading(false);
     });
 
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [callbackFlow, callbackHasCode]);
 
   if (!isSupabaseConfigured || !supabase) {
     return <ConfigurationScreen />;
@@ -63,13 +105,44 @@ export function AuthGate({ children }: { children: (session: Session) => React.R
   if (sessionError) {
     return <div className="login-screen"><div className="login-card"><h2>No se pudo iniciar</h2><p>{sessionError}</p><button className="button outline full" onClick={() => window.location.reload()}>Volver a intentar</button></div></div>;
   }
+  if (callbackError && !session) {
+    return <AuthCallbackErrorScreen message={callbackError} />;
+  }
   if (recoveringPassword && session) {
     return <PasswordUpdateScreen onDone={() => setRecoveringPassword(false)} />;
   }
   if (!session) {
     return <AuthScreen />;
   }
+  if (emailConfirmed) {
+    return <AuthSuccessScreen onContinue={() => setEmailConfirmed(false)} />;
+  }
   return <>{children(session)}</>;
+}
+
+function AuthCallbackErrorScreen({ message }: { message: string }) {
+  return (
+    <div className="login-screen">
+      <div className="login-card">
+        <h2>No se pudo completar el acceso</h2>
+        <p>{message}</p>
+        <a className="button primary full" href={import.meta.env.BASE_URL}>Volver al inicio de sesión</a>
+      </div>
+    </div>
+  );
+}
+
+function AuthSuccessScreen({ onContinue }: { onContinue: () => void }) {
+  return (
+    <div className="login-screen">
+      <div className="login-card">
+        <CheckCircle2 size={28} />
+        <h2>Correo confirmado</h2>
+        <p>Tu cuenta está activa. Ya podés entrar a Hay Equipo.</p>
+        <button className="button primary full" type="button" onClick={onContinue}>Continuar a mi perfil</button>
+      </div>
+    </div>
+  );
 }
 
 function ConfigurationScreen() {
@@ -114,7 +187,7 @@ function AuthScreen() {
           password,
           options: {
             data: { display_name: name },
-            emailRedirectTo: authRedirectUrl,
+            emailRedirectTo: authRedirectUrl("signup"),
           },
         });
         if (signUpError) throw signUpError;
@@ -132,7 +205,7 @@ function AuthScreen() {
         }
       } else if (mode === "reset") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: authRedirectUrl,
+          redirectTo: authRedirectUrl("recovery"),
         });
         if (resetError) throw resetError;
         setMessage("Si existe una cuenta con ese correo, recibirás un enlace para restablecer la contraseña.");
@@ -149,7 +222,7 @@ function AuthScreen() {
         }
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo completar el acceso.");
+      setError(authErrorMessage(caught, "No se pudo completar el acceso. Revisá los datos e intentá nuevamente."));
     } finally {
       setBusy(false);
     }
@@ -164,12 +237,12 @@ function AuthScreen() {
       const { error: resendError } = await supabase.auth.resend({
         type: "signup",
         email: pendingConfirmationEmail,
-        options: { emailRedirectTo: authRedirectUrl },
+        options: { emailRedirectTo: authRedirectUrl("signup") },
       });
       if (resendError) throw resendError;
       setMessage("Si la cuenta está pendiente de verificación, enviamos un nuevo enlace. Revisá también la carpeta de spam.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo reenviar el correo de verificación.");
+      setError(authErrorMessage(caught, "No se pudo reenviar el correo de verificación."));
     } finally {
       setBusy(false);
     }
@@ -183,17 +256,11 @@ function AuthScreen() {
       if (!supabase) throw new Error("Supabase no está configurado.");
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: authRedirectUrl },
+        options: { redirectTo: authRedirectUrl("oauth") },
       });
-      if (oauthError) {
-        const detail = oauthError.message.toLowerCase();
-        if (detail.includes("provider") && (detail.includes("not enabled") || detail.includes("unsupported"))) {
-          throw new Error("Google todavía no está activado en Supabase. Configurá el proveedor Google para habilitar este acceso.");
-        }
-        throw oauthError;
-      }
+      if (oauthError) throw oauthError;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo iniciar sesión con Google.");
+      setError(authErrorMessage(caught, "No se pudo iniciar sesión con Google. Intentá nuevamente."));
     } finally {
       setBusy(false);
     }
@@ -254,6 +321,26 @@ function AuthScreen() {
   );
 }
 
+function authErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  if (message.includes("redirect") || message.includes("allow list") || message.includes("not allowed")) {
+    return "Supabase rechazó la URL de retorno. Revisá la configuración de URLs permitidas del proyecto.";
+  }
+  if (message.includes("rate limit") || message.includes("too many requests")) {
+    return "Se hicieron demasiados intentos. Esperá unos minutos e intentá nuevamente.";
+  }
+  if (message.includes("weak password") || message.includes("password should")) {
+    return "La contraseña no cumple los requisitos de seguridad de Supabase.";
+  }
+  if (message.includes("invalid email")) {
+    return "Ingresá un correo electrónico válido.";
+  }
+  if (message.includes("provider") && (message.includes("not enabled") || message.includes("unsupported"))) {
+    return "Google todavía no está activado en Supabase.";
+  }
+  return fallback;
+}
+
 function PasswordField({ name, label, autoComplete }: {
   name: string;
   label: string;
@@ -284,6 +371,21 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [complete, setComplete] = useState(false);
 
+  async function returnToLogin() {
+    setError("");
+    setBusy(true);
+    try {
+      if (!supabase) throw new Error("Supabase no está configurado.");
+      const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+      if (signOutError) throw signOutError;
+      onDone();
+    } catch {
+      setError("La contraseña se actualizó, pero no se pudo cerrar esta sesión. Volvé al inicio e intentá salir nuevamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -301,9 +403,9 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
       setComplete(true);
-      window.history.replaceState({}, document.title, window.location.pathname);
+      clearAuthCallbackUrl();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo actualizar la contraseña.");
+      setError(authErrorMessage(caught, "No se pudo actualizar la contraseña. Revisá los datos e intentá nuevamente."));
     } finally {
       setBusy(false);
     }
@@ -313,7 +415,7 @@ function PasswordUpdateScreen({ onDone }: { onDone: () => void }) {
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
         <h2>Nueva contraseña</h2>
-        {complete ? <><p>La contraseña se actualizó correctamente.</p><button className="button primary full" type="button" onClick={onDone}>Continuar</button></> : <>
+        {complete ? <><p>La contraseña se actualizó correctamente.</p>{error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}<button className="button primary full" type="button" onClick={returnToLogin} disabled={busy}>{busy ? "Cerrando sesión..." : "Volver al inicio de sesión"}</button></> : <>
           <PasswordField name="password" label="Contraseña nueva" autoComplete="new-password" />
           <PasswordField name="confirmation" label="Repetí la contraseña" autoComplete="new-password" />
           {error && <small role="alert" style={{ color: "var(--danger)" }}>{error}</small>}

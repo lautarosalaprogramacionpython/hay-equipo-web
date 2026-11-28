@@ -11,6 +11,9 @@ alcanza la paridad solicitada ni se verificó con dos cuentas reales.
   la publishable key. No hay `service_role` en el bundle.
 - Se añadió flujo PKCE y el build de Pages ahora requiere y valida la URL
   pública `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
+- El cliente de Supabase recibe redirects explícitos y diferenciados para
+  registro, recuperación y OAuth; las pruebas verifican la URL enviada en las
+  solicitudes de registro y recuperación.
 - El formulario de registro valida que las contraseñas coincidan; el control
   existente permite mostrarlas u ocultarlas localmente.
 - RLS limita la escritura de perfiles/publicaciones al usuario y el flujo de
@@ -26,7 +29,11 @@ alcanza la paridad solicitada ni se verificó con dos cuentas reales.
    `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/**`.
    Para desarrollo, permitir `http://localhost:5173/**`. El correo compartido
    anteriormente tenía `redirect_to=http://localhost:3000`; ese enlace viejo
-   no se actualiza. Publicar el build corregido y pedir un enlace nuevo.
+   no se actualiza. El código publicado envía un redirect explícito, pero el
+   dashboard y las plantillas no se pudieron inspeccionar ni modificar con las
+   herramientas disponibles. Revisar las plantillas de confirmación y
+   recuperación para que sus enlaces usen `{{ .ConfirmationURL }}` y pedir un
+   enlace nuevo después de publicar.
 2. Ejecutar el flujo real de registro, confirmación, recuperación, cambio de
    contraseña y cierre de sesión en el dominio publicado.
 3. Probar búsqueda, solicitud y aprobación de partido con dos cuentas distintas,
