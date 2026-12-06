@@ -323,6 +323,9 @@ function AuthScreen() {
 
 function authErrorMessage(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message.toLowerCase() : "";
+  if (message.includes("contraseñas no coinciden")) {
+    return "Las contraseñas no coinciden.";
+  }
   if (message.includes("redirect") || message.includes("allow list") || message.includes("not allowed")) {
     return "Supabase rechazó la URL de retorno. Revisá la configuración de URLs permitidas del proyecto.";
   }
