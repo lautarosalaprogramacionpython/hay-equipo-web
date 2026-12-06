@@ -22,8 +22,9 @@ corregir las URL de Supabase y comprobarlos en el dominio publicado.
 | Compilación TypeScript y bundle de producción para Pages | Pasó localmente con la misma configuración del workflow |
 | Tests de Auth (URL, redirect explícito y limpieza de callback) | Pasó: 8 |
 | Bundle: URL de Pages compilada y `localhost:3000` ausente | Pasó |
-| Carga de la página pública | Pasó en el deploy anterior; pendiente revalidar el siguiente deploy |
-| Registro y repetición de contraseña | Formulario publicado anterior probado; contraseñas distintas muestran error local |
+| Carga de la página pública | Pasó después del deploy `b177937`; sin errores de consola |
+| Conexión a Supabase | Proyecto `ACTIVE_HEALTHY`; endpoints públicos de Auth y PostgREST respondieron HTTP 200 |
+| Registro con contraseñas distintas | Probado en Pages: muestra “Las contraseñas no coinciden”; no envía solicitud a Auth ni crea una cuenta |
 | Confirmación de correo en GitHub Pages | Pendiente de configuración Supabase y cuenta de prueba |
 | Recuperación y actualización de contraseña | Pendiente de cuenta de prueba |
 | Edición de perfil | Pendiente de cuenta de prueba |

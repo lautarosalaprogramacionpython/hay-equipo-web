@@ -7,8 +7,14 @@ alcanza la paridad solicitada ni se verificó con dos cuentas reales.
 ## Hechos comprobados
 
 - Producción: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
-- Supabase activo: proyecto `zcpmmsvbrduqkrzcwpjj`; el frontend usa únicamente
-  la publishable key. No hay `service_role` en el bundle.
+- Supabase activo y verificado: proyecto `zcpmmsvbrduqkrzcwpjj` en estado
+  `ACTIVE_HEALTHY`; los endpoints públicos de Auth y PostgREST responden. El
+  frontend usa únicamente la publishable key. No hay `service_role` en el
+  bundle.
+- La web publicada usa el mismo proyecto Supabase. Las migraciones base,
+  seguridad y solicitudes a partidos están aplicadas; las cinco tablas del MVP
+  tienen RLS habilitado. No se crearon cuentas ni datos de prueba durante la
+  verificación.
 - Se añadió flujo PKCE y el build de Pages ahora requiere y valida la URL
   pública `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
 - El cliente de Supabase recibe redirects explícitos y diferenciados para
@@ -34,6 +40,8 @@ alcanza la paridad solicitada ni se verificó con dos cuentas reales.
    herramientas disponibles. Revisar las plantillas de confirmación y
    recuperación para que sus enlaces usen `{{ .ConfirmationURL }}` y pedir un
    enlace nuevo después de publicar.
+   La protección de contraseñas filtradas también está deshabilitada en Auth;
+   habilitarla en la configuración del proyecto antes de invitar usuarios.
 2. Ejecutar el flujo real de registro, confirmación, recuperación, cambio de
    contraseña y cierre de sesión en el dominio publicado.
 3. Probar búsqueda, solicitud y aprobación de partido con dos cuentas distintas,
