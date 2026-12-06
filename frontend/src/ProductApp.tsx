@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowRight,
@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Send,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -22,6 +21,8 @@ import {
 import { CourtArtwork } from "./CourtArtwork";
 import { supabase } from "./supabase";
 import "./product.css";
+
+const SocialHub = lazy(() => import("./SocialHub").then((module) => ({ default: module.SocialHub })));
 
 type Sport = "padel" | "tennis";
 type MatchStatus = "proposed" | "confirmed" | "completed" | "cancelled";
@@ -63,14 +64,6 @@ interface Participant {
   attendance_status: string;
 }
 
-interface FeedPost {
-  id: string;
-  author_id: string;
-  caption: string;
-  created_at: string;
-  authorName: string;
-}
-
 interface DirectoryPlayer extends Profile {
   sports: PlayerSport[];
 }
@@ -107,7 +100,6 @@ export function ProductApp({ session }: { session: Session }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sports, setSports] = useState<PlayerSport[]>([]);
   const [players, setPlayers] = useState<DirectoryPlayer[]>([]);
-  const [posts, setPosts] = useState<FeedPost[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [participants, setParticipants] = useState<Record<string, Participant[]>>({});
   const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
@@ -117,7 +109,6 @@ export function ProductApp({ session }: { session: Session }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [matchFormOpen, setMatchFormOpen] = useState(false);
-  const [postDraft, setPostDraft] = useState("");
   const [sportFilter, setSportFilter] = useState<"all" | Sport>("all");
   const [refreshIndex, setRefreshIndex] = useState(0);
 
@@ -129,17 +120,16 @@ export function ProductApp({ session }: { session: Session }) {
     setError("");
 
     try {
-      const [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult, postResult] =
+      const [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult] =
         await Promise.all([
           supabase.from("profiles").select("id,display_name,bio,approximate_zone").eq("id", session.user.id).maybeSingle(),
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").eq("player_id", session.user.id),
           supabase.from("profiles").select("id,display_name,bio,approximate_zone").neq("id", session.user.id).order("display_name").limit(100),
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").neq("player_id", session.user.id),
           supabase.from("matches").select("id,creator_id,sport,modality,zone,scheduled_at,level,status,invitation_token,max_participants").gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").order("scheduled_at").limit(100),
-          supabase.from("posts").select("id,author_id,caption,created_at").order("created_at", { ascending: false }).limit(50),
         ]);
 
-      for (const result of [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult, postResult]) {
+      for (const result of [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult]) {
         if (result.error) throw result.error;
       }
 
@@ -160,7 +150,6 @@ export function ProductApp({ session }: { session: Session }) {
       const directoryProfiles = (directoryResult.data ?? []) as Profile[];
       const directorySports = (directorySportsResult.data ?? []) as PlayerSport[];
       const foundMatches = (matchResult.data ?? []) as Match[];
-      const foundPosts = (postResult.data ?? []) as Omit<FeedPost, "authorName">[];
       const sportsByPlayer = new Map<string, PlayerSport[]>();
       for (const item of directorySports) {
         const current = sportsByPlayer.get(item.player_id) ?? [];
@@ -175,24 +164,6 @@ export function ProductApp({ session }: { session: Session }) {
         sports: sportsByPlayer.get(player.id) ?? [],
       })));
       setMatches(foundMatches);
-      if (foundPosts.length) {
-        const authorIds = [...new Set(foundPosts.map((post) => post.author_id))];
-        const authorsResult = await supabase
-          .from("profiles")
-          .select("id,display_name")
-          .in("id", authorIds);
-        if (authorsResult.error) throw authorsResult.error;
-        const authors = Object.fromEntries(
-          (authorsResult.data ?? []).map((author) => [author.id, author.display_name]),
-        );
-        setPosts(foundPosts.map((post) => ({
-          ...post,
-          authorName: authors[post.author_id] ?? "Jugador",
-        })));
-      } else {
-        setPosts([]);
-      }
-
       if (foundMatches.length) {
         const participantResult = await supabase
           .from("match_participants")
@@ -341,35 +312,6 @@ export function ProductApp({ session }: { session: Session }) {
     }
   }
 
-  async function createPost(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!supabase) return;
-    const caption = postDraft.trim();
-    if (!caption) {
-      setError("Escribí algo antes de publicar.");
-      return;
-    }
-
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      const { data: createdPost, error: insertError } = await supabase
-        .from("posts")
-        .insert({ author_id: session.user.id, caption })
-        .select("id,author_id,caption,created_at")
-        .single();
-      if (insertError) throw insertError;
-      setPosts((current) => [{ ...createdPost, authorName: displayName }, ...current]);
-      setPostDraft("");
-      setNotice("Publicación compartida.");
-    } catch (caught) {
-      setError(messageOf(caught));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function requestJoin(match: Match) {
     if (!supabase) return;
     setError("");
@@ -422,7 +364,7 @@ export function ProductApp({ session }: { session: Session }) {
           <span><b>hay equipo</b><small>pádel · tenis</small></span>
         </a>
         <nav className="he-nav" aria-label="Secciones">
-          <button className={tab === "wall" ? "active" : ""} onClick={() => setTab("wall")}><MessageSquareText size={18} /> Muro</button>
+          <button className={tab === "wall" ? "active" : ""} onClick={() => setTab("wall")}><MessageSquareText size={18} /> Comunidad</button>
           <button className={tab === "matches" ? "active" : ""} onClick={() => setTab("matches")}><CalendarDays size={18} /> Partidos</button>
           <button className={tab === "players" ? "active" : ""} onClick={() => setTab("players")}><UsersRound size={18} /> Jugadores</button>
           <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
@@ -461,43 +403,9 @@ export function ProductApp({ session }: { session: Session }) {
         ) : tab === "profile" ? (
           profile ? <ProfileEditor profile={profile} sports={sports} saving={saving} onSubmit={saveProfile} /> : null
         ) : tab === "wall" ? (
-          <section className="he-wall" aria-label="Muro de publicaciones">
-            <form className="he-post-composer" onSubmit={createPost}>
-              <label htmlFor="post-caption">Compartí una novedad de la cancha</label>
-              <textarea
-                id="post-caption"
-                value={postDraft}
-                onChange={(event) => setPostDraft(event.target.value)}
-                maxLength={1000}
-                placeholder="¿Cómo estuvo el partido?"
-                rows={3}
-              />
-              <div className="he-post-composer-actions">
-                <span>{postDraft.length}/1000</span>
-                <button className="he-primary" type="submit" disabled={saving || !postDraft.trim()}>
-                  <Send size={16} /> {saving ? "Publicando..." : "Publicar"}
-                </button>
-              </div>
-            </form>
-            <div className="he-post-list">
-              {posts.map((post) => (
-                <article className="he-post-card" key={post.id}>
-                  <div className="he-post-heading">
-                    <span className="he-post-avatar">{post.authorName.trim().slice(0, 1).toLocaleUpperCase("es-AR")}</span>
-                    <div><b>{post.authorName}</b><time dateTime={post.created_at}>{formatDate(post.created_at)}</time></div>
-                  </div>
-                  <p>{post.caption}</p>
-                </article>
-              ))}
-              {!posts.length && (
-                <div className="he-empty">
-                  <span className="he-empty-icon"><MessageSquareText size={23} /></span>
-                  <h2>El muro está tranquilo</h2>
-                  <p>Todavía no hay publicaciones. Compartí la primera y aparecerá acá para la comunidad.</p>
-                </div>
-              )}
-            </div>
-          </section>
+          <Suspense fallback={<div className="he-state"><span className="he-spinner" /><p>Cargando comunidad...</p></div>}>
+            <SocialHub session={session} />
+          </Suspense>
         ) : tab === "players" ? (
           <section className="he-player-grid">
             {filteredPlayers.map((player) => <PlayerCard key={player.id} player={player} />)}

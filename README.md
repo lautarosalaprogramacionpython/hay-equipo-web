@@ -10,7 +10,10 @@ referencia y no se utiliza por la web actual.
 
 - Registro, inicio de sesión, verificación de correo y recuperación de contraseña con Supabase Auth.
 - Perfil deportivo editable, con pádel/tenis, nivel y modalidad.
-- Muro con lectura y creación de publicaciones de texto reales.
+- Muro con publicaciones reales de texto/foto, reacciones y comentarios.
+- Fotos privadas en publicaciones e historias de 24 horas.
+- Reacciones, comentarios, equipos con solicitudes de ingreso y torneos gratuitos con cupos protegidos.
+- Mensajes directos privados y notificaciones dentro de la aplicación; avisos del navegador opcionales.
 - Exploración de jugadores y partidos con datos reales de Supabase.
 - Creación de partidos, solicitudes de lugar y aprobación del organizador.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
@@ -24,10 +27,12 @@ evitar volver a enviar enlaces a `localhost`. Google OAuth se muestra solo si
 El acceso por teléfono no está habilitado porque el envío de SMS puede generar
 cargos.
 
-Chat, historias, resultados deportivos verificados, Pasaporte Deportivo, PDF,
-equipos, torneos y moderación todavía no están disponibles en la web. El Muro
-permite publicaciones de texto, pero aún no incluye reacciones, comentarios ni
-imágenes. La aplicación Flutter de referencia usa Firebase para su perfil de
+Resultados deportivos verificados, Pasaporte Deportivo, PDF y moderación
+todavía no están disponibles en la web. Chat, historias, equipos, torneos,
+reacciones, comentarios y fotos usan ahora Supabase; las historias expiran
+después de 24 horas y los avisos del navegador requieren permiso del usuario.
+Las notificaciones en segundo plano no se garantizan si la página está cerrada.
+La aplicación Flutter de referencia usa Firebase para su perfil de
 producción y `SharedPreferences`/datos semilla para las pantallas de
 demostración; no comparte identidad ni backend con esta web Supabase.
 
@@ -39,11 +44,11 @@ producto a usuarios se detallan en [paridad móvil/web](docs/WEB_MOBILE_PARITY.m
 
 | Parte | Estado |
 | --- | --- |
-| Esquema Supabase | Aplicadas las migraciones de pádel/tenis, seguridad y solicitudes a partidos. |
-| Web | MVP implementado; compilación de producción verificada. |
+| Esquema Supabase | Aplicadas las migraciones de pádel/tenis, seguridad, partidos y funciones sociales; RLS habilitado. |
+| Web | MVP de pádel/tenis con comunidad, fotos y mensajería conectadas; compilación de producción verificada. |
 | GitHub Pages | Publicación automatizada desde `main` en `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`. |
 | Netlify | `https://salepartido.netlify.app/` permanece en línea, pero los nuevos despliegues de producción están pausados por el plan del equipo. |
-| Prueba con usuarios | Pendiente validar registro, correo, perfil y coordinación entre dos cuentas reales. |
+| Prueba con usuarios | Pendiente validar Auth por correo y los flujos sociales/partidos entre dos cuentas reales. |
 
 ## Desarrollo local
 Requisitos: Node.js 20.19+ o 22.12+.
