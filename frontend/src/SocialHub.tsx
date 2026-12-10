@@ -4,15 +4,19 @@ import {
   Bell,
   CalendarDays,
   Check,
+  CircleAlert,
   Compass,
   Heart,
   ImagePlus,
   MessageCircle,
   MessageSquareText,
+  Pencil,
   Plus,
   Mic,
   Send,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   Trophy,
   UsersRound,
   X,
@@ -196,6 +200,9 @@ export function SocialHub({ session }: { session: Session }) {
   const [query, setQuery] = useState("");
   const [postText, setPostText] = useState("");
   const [postMedia, setPostMedia] = useState<File | null>(null);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editingPostText, setEditingPostText] = useState("");
+  const [pendingDeletePostId, setPendingDeletePostId] = useState<string | null>(null);
   const [storyText, setStoryText] = useState("");
   const [storyMedia, setStoryMedia] = useState<File | null>(null);
   const [chatMedia, setChatMedia] = useState<File | null>(null);
@@ -463,6 +470,82 @@ export function SocialHub({ session }: { session: Session }) {
         : await supabase.from("post_reactions").insert({ post_id: postId, user_id: session.user.id });
       if (result.error) throw result.error;
       await loadData();
+    } catch (caught) {
+      setError(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditingPost(post: Post) {
+    setEditingPostId(post.id);
+    setEditingPostText(post.caption);
+    setPendingDeletePostId(null);
+    setError("");
+    setNotice("");
+  }
+
+  async function savePostEdit(event: FormEvent<HTMLFormElement>, postId: string) {
+    event.preventDefault();
+    if (!supabase) return;
+    const caption = editingPostText.trim();
+    if (!caption) {
+      setError("La publicación necesita tener texto.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error: updateError } = await supabase
+        .from("posts")
+        .update({ caption })
+        .eq("id", postId)
+        .eq("author_id", session.user.id)
+        .select("id")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!data) throw new Error("No se pudo actualizar la publicación. Puede que ya no esté disponible.");
+      setPosts((current) => current.map((post) => post.id === postId ? { ...post, caption } : post));
+      setEditingPostId(null);
+      setEditingPostText("");
+      setNotice("Cambios guardados. Tu publicación ya está actualizada.");
+    } catch (caught) {
+      setError(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deletePost(post: Post) {
+    if (!supabase) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error: deleteError } = await supabase
+        .from("posts")
+        .delete()
+        .eq("id", post.id)
+        .eq("author_id", session.user.id)
+        .select("id")
+        .maybeSingle();
+      if (deleteError) throw deleteError;
+      if (!data) throw new Error("No se pudo eliminar la publicación. Puede que ya no esté disponible.");
+      setPosts((current) => current.filter((item) => item.id !== post.id));
+      setComments((current) => current.filter((comment) => comment.post_id !== post.id));
+      setReactions((current) => current.filter((reaction) => reaction.post_id !== post.id));
+      setPendingDeletePostId(null);
+      setNotice("Publicación eliminada.");
+      if (post.media_path) {
+        const { error: storageError } = await supabase.storage.from("community-media").remove([post.media_path]);
+        if (storageError) setError(`La publicación se eliminó, pero no se pudo borrar su archivo multimedia: ${describeError(storageError)}`);
+      }
+      if (editingPostId === post.id) {
+        setEditingPostId(null);
+        setEditingPostText("");
+      }
     } catch (caught) {
       setError(describeError(caught));
     } finally {
@@ -844,7 +927,7 @@ export function SocialHub({ session }: { session: Session }) {
                   <label htmlFor="social-post">Compartí algo con la comunidad</label>
                   <textarea id="social-post" value={postText} onChange={(event) => setPostText(event.target.value)} maxLength={1000} rows={3} placeholder="¿Cómo estuvo la cancha hoy?" />
                   <div className="social-compose-footer"><label className="social-file"><ImagePlus size={16} />{postMedia?.name ?? "Agregar foto o video"}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={(event) => void chooseFile(event, setPostMedia, "post")} /></label><button className="he-primary" disabled={busy || (!postText.trim() && !postMedia)}><Send size={15} /> Publicar</button></div>
-                  <small className="social-media-hint">Imágenes hasta 8 MB · videos de hasta 60 s y 25 MB</small>
+                  <small className="social-media-hint"><Sparkles size={13} /> Tu próximo momento de cancha merece ser compartido · Imágenes hasta 8 MB · videos de hasta 60 s y 25 MB</small>
                 </form>
                 <div className="social-post-list">
                   {posts.map((post) => {
@@ -852,8 +935,24 @@ export function SocialHub({ session }: { session: Session }) {
                     const postReactions = reactions.filter((reaction) => reaction.post_id === post.id);
                     const liked = postReactions.some((reaction) => reaction.user_id === session.user.id);
                     return <article className="social-post" key={post.id}>
-                      <div className="social-post-author"><span className="social-avatar">{(peopleById[post.author_id] ?? "J").slice(0, 1)}</span><div><b>{peopleById[post.author_id] ?? "Jugador"}</b><time>{new Date(post.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}</time></div></div>
-                      <p className="social-post-text">{post.caption}</p>
+                      <div className="social-post-author"><span className="social-avatar">{(peopleById[post.author_id] ?? "J").slice(0, 1)}</span><div><b>{peopleById[post.author_id] ?? "Jugador"}</b><time>{new Date(post.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}</time></div>
+                        {post.author_id === session.user.id && <div className="social-post-manage" aria-label="Administrar mi publicación">
+                          <button type="button" onClick={() => startEditingPost(post)} disabled={busy} aria-label="Editar publicación" title="Editar publicación"><Pencil size={15} /></button>
+                          <button type="button" className="delete" onClick={() => { setPendingDeletePostId(post.id); setEditingPostId(null); setEditingPostText(""); setError(""); setNotice(""); }} disabled={busy} aria-label="Eliminar publicación" title="Eliminar publicación"><Trash2 size={15} /></button>
+                        </div>}
+                      </div>
+                      {pendingDeletePostId === post.id && <div className="social-post-delete-confirm" role="alert">
+                        <div><CircleAlert size={18} /><span><b>¿Eliminar esta publicación?</b><small>También se borrarán sus comentarios y reacciones. No se puede deshacer.</small></span></div>
+                        <div><button type="button" className="social-edit-cancel" onClick={() => setPendingDeletePostId(null)} disabled={busy}>Conservar</button><button type="button" className="social-delete-confirm-button" onClick={() => void deletePost(post)} disabled={busy}>{busy ? "Eliminando..." : "Sí, eliminar"}</button></div>
+                      </div>}
+                      {editingPostId === post.id
+                        ? <form className="social-post-edit" onSubmit={(event) => void savePostEdit(event, post.id)}>
+                            <label htmlFor={`edit-post-${post.id}`}>Editar texto</label>
+                            <textarea id={`edit-post-${post.id}`} value={editingPostText} onChange={(event) => setEditingPostText(event.target.value)} maxLength={1000} rows={4} required autoFocus />
+                            <div><button type="button" className="social-edit-cancel" onClick={() => { setEditingPostId(null); setEditingPostText(""); }} disabled={busy}>Cancelar</button><button type="submit" className="he-primary" disabled={busy || !editingPostText.trim()}><Check size={15} /> Guardar cambios</button></div>
+                            <small>La foto o el video de esta publicación se conservará.</small>
+                          </form>
+                        : <p className="social-post-text">{post.caption}</p>}
                       {post.media_url && <MediaPreview kind={post.media_kind ?? "image"} src={post.media_url} className="social-post-image" label="Publicación" />}
                       <div className="social-post-actions"><button className={liked ? "liked" : ""} onClick={() => void toggleReaction(post.id)} disabled={busy}><Heart size={16} fill={liked ? "currentColor" : "none"} /> {postReactions.length} Me gusta</button><span><MessageCircle size={16} /> {postComments.length} comentarios</span></div>
                       {postComments.map((comment) => <div className="social-comment" key={comment.id}><b>{peopleById[comment.user_id] ?? "Jugador"}</b><span>{comment.body}</span></div>)}

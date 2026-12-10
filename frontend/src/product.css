@@ -542,6 +542,7 @@ body { background: #f2f5fc; }
 :root[data-theme="dark"] .social-activity-header p,
 :root[data-theme="dark"] .social-notifications article p { color: #bdc8da; }
 :root[data-theme="dark"] .social-compose textarea,
+:root[data-theme="dark"] .social-post-edit textarea,
 :root[data-theme="dark"] .social-form-card input:not([type=checkbox]),
 :root[data-theme="dark"] .social-form-card select,
 :root[data-theme="dark"] .social-chat-list input,
@@ -564,6 +565,17 @@ body { background: #f2f5fc; }
 :root[data-theme="dark"] .social-empty p,
 :root[data-theme="dark"] .social-form-card label { color: #bdc8da; }
 :root[data-theme="dark"] .social-post-actions { border-color: var(--he-line); }
+:root[data-theme="dark"] .social-post-edit { border-color: #354765; background: #111d30; }
+:root[data-theme="dark"] .social-post-edit label { color: #e3eaf5; }
+:root[data-theme="dark"] .social-edit-cancel { border-color: #40506b; background: #24334d; color: #d7e1f4; }
+:root[data-theme="dark"] .social-post-delete-confirm { border-color: #67404a; background: #2b202c; }
+:root[data-theme="dark"] .social-post-delete-confirm > div:first-child { color: #ffb4ad; }
+:root[data-theme="dark"] .social-post-delete-confirm b { color: #ffe1dd; }
+:root[data-theme="dark"] .social-post-delete-confirm small { color: #d4afb2; }
+:root[data-theme="dark"] .social-post-manage button { color: #a7b3c9; }
+:root[data-theme="dark"] .social-post-manage button:hover:not(:disabled) { background: #263d70; color: #b5c7ff; }
+:root[data-theme="dark"] .social-post-manage button.delete:hover:not(:disabled) { background: #512e3b; color: #ffb4ad; }
+:root[data-theme="dark"] .social-avatar { border-color: #17243a; background: linear-gradient(145deg, #25395e, #1d2c49 55%, #334c78); box-shadow: 0 0 0 1px #40506b, 0 4px 12px rgba(0,0,0,.2); color: #b5c7ff; }
 :root[data-theme="dark"] .social-activity-header .he-secondary,
 :root[data-theme="dark"] .social-activity-header .he-ghost { border-color: var(--he-line); background: #24334d; color: #d7e1f4; }
 

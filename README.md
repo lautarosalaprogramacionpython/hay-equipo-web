@@ -11,7 +11,7 @@ referencia y no se utiliza por la web actual.
 - Registro, inicio de sesión, verificación de correo y recuperación de contraseña con Supabase Auth.
 - Perfil deportivo editable, con pádel/tenis, nivel y modalidad.
 - Menú de cuenta con modo oscuro, edición de nombre/descripción y actualización de correo o contraseña.
-- Muro con publicaciones reales de texto/foto/video, reacciones y comentarios.
+- Muro con publicaciones reales de texto/foto/video, edición y eliminación propias, reacciones y comentarios.
 - Historias privadas de foto/video que vencen a las 24 horas.
 - Reacciones, comentarios, equipos con solicitudes de ingreso y torneos gratuitos con cupos protegidos.
 - Chat privado de texto, imagen, video, audio subido y notas de voz grabadas desde el navegador.
