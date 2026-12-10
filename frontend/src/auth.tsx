@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Shield } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
+import { authErrorMessage } from "./authErrors.js";
 import {
   clearAuthCallbackUrl,
   getAuthRedirectUrl,
@@ -319,29 +320,6 @@ function AuthScreen() {
       </div>
     </div>
   );
-}
-
-function authErrorMessage(error: unknown, fallback: string): string {
-  const message = error instanceof Error ? error.message.toLowerCase() : "";
-  if (message.includes("contraseñas no coinciden")) {
-    return "Las contraseñas no coinciden.";
-  }
-  if (message.includes("redirect") || message.includes("allow list") || message.includes("not allowed")) {
-    return "Supabase rechazó la URL de retorno. Revisá la configuración de URLs permitidas del proyecto.";
-  }
-  if (message.includes("rate limit") || message.includes("too many requests")) {
-    return "Se hicieron demasiados intentos. Esperá unos minutos e intentá nuevamente.";
-  }
-  if (message.includes("weak password") || message.includes("password should")) {
-    return "La contraseña no cumple los requisitos de seguridad de Supabase.";
-  }
-  if (message.includes("invalid email")) {
-    return "Ingresá un correo electrónico válido.";
-  }
-  if (message.includes("provider") && (message.includes("not enabled") || message.includes("unsupported"))) {
-    return "Google todavía no está activado en Supabase.";
-  }
-  return fallback;
 }
 
 function PasswordField({ name, label, autoComplete }: {

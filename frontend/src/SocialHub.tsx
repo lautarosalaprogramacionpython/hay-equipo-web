@@ -4,11 +4,13 @@ import {
   Bell,
   CalendarDays,
   Check,
+  Compass,
   Heart,
   ImagePlus,
   MessageCircle,
   MessageSquareText,
   Plus,
+  Mic,
   Send,
   ShieldCheck,
   Trophy,
@@ -16,14 +18,18 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "./supabase";
+import { describeSocialMedia, getVideoDurationSeconds, type SocialMediaContext, type SocialMediaKind } from "./socialMedia.js";
 import "./social.css";
 
-type Section = "wall" | "stories" | "teams" | "tournaments" | "chats" | "activity";
+type Section = "wall" | "discover" | "stories" | "teams" | "tournaments" | "chats" | "activity";
 type Sport = "padel" | "tennis";
 
 interface Person {
   id: string;
   display_name: string;
+  approximate_zone: string | null;
+  bio: string;
+  sports: string[];
 }
 
 interface Post {
@@ -31,6 +37,8 @@ interface Post {
   author_id: string;
   caption: string;
   media_path: string | null;
+  media_kind: "image" | "video" | null;
+  media_duration_seconds: number | null;
   created_at: string;
   media_url?: string;
 }
@@ -75,6 +83,8 @@ interface Story {
   user_id: string;
   caption: string;
   media_path: string;
+  media_kind: "image" | "video";
+  media_duration_seconds: number | null;
   created_at: string;
   expires_at: string;
   media_url?: string;
@@ -114,13 +124,17 @@ interface DirectMessage {
   id: string;
   conversation_id: string;
   sender_id: string;
-  body: string;
+  body: string | null;
   created_at: string;
   read_at: string | null;
+  media_path: string | null;
+  media_kind: SocialMediaKind | null;
+  media_url?: string;
 }
 
 const sections: { id: Section; label: string }[] = [
   { id: "wall", label: "Muro" },
+  { id: "discover", label: "Explorar" },
   { id: "stories", label: "Historias" },
   { id: "teams", label: "Equipos" },
   { id: "tournaments", label: "Torneos" },
@@ -130,6 +144,7 @@ const sections: { id: Section; label: string }[] = [
 
 const sectionTitles: Record<Section, string> = {
   wall: "Muro de la comunidad",
+  discover: "Explorar jugadores y cancha",
   stories: "Historias de cancha",
   teams: "Equipos",
   tournaments: "Torneos",
@@ -142,33 +157,24 @@ function describeError(error: unknown): string {
   return "No se pudo completar la operación. Revisá tu conexión e intentá nuevamente.";
 }
 
-function imageExtension(file: File): string {
-  const extensions: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-  };
-  const extension = extensions[file.type];
-  if (!extension) throw new Error("Elegí una imagen JPG, PNG o WebP.");
-  if (file.size > 8 * 1024 * 1024) throw new Error("La imagen debe pesar 8 MB o menos.");
-  return extension;
-}
-
 function dateTimeMinimum(): string {
   const date = new Date(Date.now() + 60_000);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 16);
 }
 
-async function uploadImage(file: File, userId: string, folder: string): Promise<string> {
+async function uploadMedia(file: File, userId: string, folder: string, context: SocialMediaContext, conversationId?: string) {
   if (!supabase) throw new Error("Supabase no está configurado.");
-  const path = `${userId}/${folder}/${crypto.randomUUID()}.${imageExtension(file)}`;
+  const descriptor = describeSocialMedia(file, context);
+  const durationSeconds = descriptor.kind === "video" ? await getVideoDurationSeconds(file) : null;
+  const directory = conversationId ? `${userId}/${folder}/${conversationId}` : `${userId}/${folder}`;
+  const path = `${directory}/${crypto.randomUUID()}.${descriptor.extension}`;
   const { error } = await supabase.storage.from("community-media").upload(path, file, {
-    contentType: file.type,
+    contentType: descriptor.contentType,
     upsert: false,
   });
   if (error) throw error;
-  return path;
+  return { path, kind: descriptor.kind, durationSeconds };
 }
 
 export function SocialHub({ session }: { session: Session }) {
@@ -189,9 +195,12 @@ export function SocialHub({ session }: { session: Session }) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [postText, setPostText] = useState("");
-  const [postImage, setPostImage] = useState<File | null>(null);
+  const [postMedia, setPostMedia] = useState<File | null>(null);
   const [storyText, setStoryText] = useState("");
-  const [storyImage, setStoryImage] = useState<File | null>(null);
+  const [storyMedia, setStoryMedia] = useState<File | null>(null);
+  const [chatMedia, setChatMedia] = useState<File | null>(null);
+  const [discoverSport, setDiscoverSport] = useState<"all" | Sport>("all");
+  const [recording, setRecording] = useState(false);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -199,6 +208,13 @@ export function SocialHub({ session }: { session: Session }) {
   const [notice, setNotice] = useState("");
   const seenNotifications = useRef(new Set<string>());
   const notificationsLoaded = useRef(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => () => {
+    recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+    recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!supabase) return;
@@ -215,18 +231,20 @@ export function SocialHub({ session }: { session: Session }) {
         storiesResult,
         notificationsResult,
         membersResult,
+        playerSportsResult,
       ] = await Promise.all([
-        supabase.from("profiles").select("id,display_name").order("display_name").limit(500),
-        supabase.from("posts").select("id,author_id,caption,media_path,created_at").order("created_at", { ascending: false }).limit(50),
+        supabase.from("profiles").select("id,display_name,approximate_zone,bio").order("display_name").limit(500),
+        supabase.from("posts").select("id,author_id,caption,media_path,media_kind,media_duration_seconds,created_at").order("created_at", { ascending: false }).limit(50),
         supabase.from("teams").select("id,owner_id,name,description,sport,zone,is_recruiting").order("created_at", { ascending: false }).limit(100),
         supabase.from("team_members").select("team_id,player_id,role,status").limit(1000),
         supabase.from("tournaments").select("id,organizer_id,name,sport,zone,starts_at,team_limit,status").order("starts_at").limit(100),
         supabase.from("tournament_entries").select("tournament_id,team_id,requested_by,status").limit(1000),
-        supabase.from("stories").select("id,user_id,caption,media_path,created_at,expires_at").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(100),
+        supabase.from("stories").select("id,user_id,caption,media_path,media_kind,media_duration_seconds,created_at,expires_at").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(100),
         supabase.from("notifications").select("id,actor_id,kind,entity_id,body,created_at,read_at").order("created_at", { ascending: false }).limit(50),
         supabase.from("conversation_members").select("conversation_id,user_id"),
+        supabase.from("player_sports").select("player_id,sport"),
       ]);
-      for (const result of [peopleResult, postsResult, teamsResult, teamMembersResult, tournamentsResult, entriesResult, storiesResult, notificationsResult, membersResult]) {
+      for (const result of [peopleResult, postsResult, teamsResult, teamMembersResult, tournamentsResult, entriesResult, storiesResult, notificationsResult, membersResult, playerSportsResult]) {
         if (result.error) throw result.error;
       }
 
@@ -249,7 +267,7 @@ export function SocialHub({ session }: { session: Session }) {
       if (conversationIds.length) {
         const [conversationResult, messageResult] = await Promise.all([
           supabase.from("direct_conversations").select("id,participant_low,participant_high,updated_at").in("id", conversationIds).order("updated_at", { ascending: false }),
-          supabase.from("direct_messages").select("id,conversation_id,sender_id,body,created_at,read_at").in("conversation_id", conversationIds).order("created_at").limit(1000),
+          supabase.from("direct_messages").select("id,conversation_id,sender_id,body,created_at,read_at,media_path,media_kind").in("conversation_id", conversationIds).order("created_at").limit(1000),
         ]);
         if (conversationResult.error) throw conversationResult.error;
         if (messageResult.error) throw messageResult.error;
@@ -257,7 +275,15 @@ export function SocialHub({ session }: { session: Session }) {
         messageRows = (messageResult.data ?? []) as DirectMessage[];
       }
 
-      const mediaPaths = [...new Set([...postRows.map((post) => post.media_path), ...storyRows.map((story) => story.media_path)].filter((path): path is string => Boolean(path)))];
+      const sportsByPlayer = new Map<string, string[]>();
+      for (const row of playerSportsResult.data ?? []) {
+        sportsByPlayer.set(row.player_id, [...(sportsByPlayer.get(row.player_id) ?? []), row.sport]);
+      }
+      const mediaPaths = [...new Set([
+        ...postRows.map((post) => post.media_path),
+        ...storyRows.map((story) => story.media_path),
+        ...messageRows.map((message) => message.media_path),
+      ].filter((path): path is string => Boolean(path)))];
       const signedUrls = mediaPaths.length
         ? await supabase.storage.from("community-media").createSignedUrls(mediaPaths, 3600)
         : { data: [], error: null };
@@ -274,7 +300,10 @@ export function SocialHub({ session }: { session: Session }) {
       notificationRows.forEach((notification) => seenNotifications.current.add(notification.id));
       notificationsLoaded.current = true;
 
-      setPeople((peopleResult.data ?? []) as Person[]);
+      setPeople(((peopleResult.data ?? []) as Omit<Person, "sports">[]).map((person) => ({
+        ...person,
+        sports: sportsByPlayer.get(person.id) ?? [],
+      })));
       setPosts(postRows.map((post) => ({ ...post, media_url: post.media_path ? urls[post.media_path] : undefined })));
       setStories(storyRows.map((story) => ({ ...story, media_url: urls[story.media_path] })));
       setComments((commentResult.data ?? []) as SocialComment[]);
@@ -285,7 +314,7 @@ export function SocialHub({ session }: { session: Session }) {
       setTournamentEntries((entriesResult.data ?? []) as TournamentEntry[]);
       setNotifications(notificationRows);
       setConversations(conversationRows);
-      setMessages(messageRows);
+      setMessages(messageRows.map((message) => ({ ...message, media_url: message.media_path ? urls[message.media_path] : undefined })));
     } catch (caught) {
       setError(describeError(caught));
     } finally {
@@ -300,7 +329,7 @@ export function SocialHub({ session }: { session: Session }) {
         .select("id,actor_id,kind,entity_id,body,created_at,read_at")
         .order("created_at", { ascending: false }).limit(50);
       const messageQuery = selectedConversation
-        ? supabase.from("direct_messages").select("id,conversation_id,sender_id,body,created_at,read_at")
+        ? supabase.from("direct_messages").select("id,conversation_id,sender_id,body,created_at,read_at,media_path,media_kind")
           .eq("conversation_id", selectedConversation).order("created_at").limit(200)
         : Promise.resolve({ data: [], error: null });
       const [notificationResult, messageResult] = await Promise.all([notificationQuery, messageQuery]);
@@ -318,9 +347,15 @@ export function SocialHub({ session }: { session: Session }) {
       setNotifications(notificationRows);
       if (selectedConversation) {
         const freshMessages = (messageResult.data ?? []) as DirectMessage[];
+        const paths = freshMessages.map((message) => message.media_path).filter((path): path is string => Boolean(path));
+        const signedUrls = paths.length
+          ? await supabase.storage.from("community-media").createSignedUrls(paths, 3600)
+          : { data: [], error: null };
+        if (signedUrls.error) throw signedUrls.error;
+        const urls = Object.fromEntries((signedUrls.data ?? []).map((item) => [item.path, item.signedUrl]));
         setMessages((current) => [
           ...current.filter((message) => message.conversation_id !== selectedConversation),
-          ...freshMessages,
+          ...freshMessages.map((message) => ({ ...message, media_url: message.media_path ? urls[message.media_path] : undefined })),
         ]);
       }
     } catch (caught) {
@@ -355,13 +390,31 @@ export function SocialHub({ session }: { session: Session }) {
   const peopleById = useMemo(() => Object.fromEntries(people.map((person) => [person.id, person.display_name])), [people]);
   const selectedMessages = messages.filter((message) => message.conversation_id === selectedConversation);
   const unreadCount = notifications.filter((notification) => !notification.read_at).length;
+  const searchTerm = query.trim().toLocaleLowerCase("es-AR");
+  const discoveredPeople = useMemo(() => people.filter((person) => {
+    const sportMatches = discoverSport === "all" || person.sports.includes(discoverSport);
+    const textMatches = !searchTerm || [
+      person.display_name,
+      person.approximate_zone ?? "",
+      person.bio,
+      ...person.sports,
+    ].join(" ").toLocaleLowerCase("es-AR").includes(searchTerm);
+    return person.id !== session.user.id && sportMatches && textMatches;
+  }).slice(0, 30), [discoverSport, people, searchTerm, session.user.id]);
+  const discoveredPosts = useMemo(() => posts.filter((post) => {
+    const author = people.find((person) => person.id === post.author_id);
+    const sportMatches = discoverSport === "all" || author?.sports.includes(discoverSport);
+    const textMatches = !searchTerm || `${post.caption} ${author?.display_name ?? ""}`
+      .toLocaleLowerCase("es-AR").includes(searchTerm);
+    return sportMatches && textMatches;
+  }), [discoverSport, people, posts, searchTerm]);
 
   async function submitPost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     const form = event.currentTarget;
     const caption = postText.trim();
-    if (!caption && !postImage) {
+    if (!caption && !postMedia) {
       setError("Escribí algo o agregá una foto antes de publicar.");
       return;
     }
@@ -370,16 +423,19 @@ export function SocialHub({ session }: { session: Session }) {
     setNotice("");
     let mediaPath: string | null = null;
     try {
-      if (postImage) mediaPath = await uploadImage(postImage, session.user.id, "posts");
+      const upload = postMedia ? await uploadMedia(postMedia, session.user.id, "posts", "post") : null;
+      mediaPath = upload?.path ?? null;
       const { error: insertError } = await supabase.from("posts").insert({
         author_id: session.user.id,
-        caption: caption || "Compartió una foto de la cancha.",
+        caption: caption || (upload?.kind === "video" ? "Compartió un video de la cancha." : "Compartió una foto de la cancha."),
         media_path: mediaPath,
+        media_kind: upload?.kind ?? null,
+        media_duration_seconds: upload?.durationSeconds ?? null,
       });
       if (insertError) throw insertError;
       form.reset();
       setPostText("");
-      setPostImage(null);
+      setPostMedia(null);
       setNotice("Publicación compartida con la comunidad.");
       await loadData();
     } catch (caught) {
@@ -437,8 +493,8 @@ export function SocialHub({ session }: { session: Session }) {
     event.preventDefault();
     if (!supabase) return;
     const form = event.currentTarget;
-    if (!storyImage) {
-      setError("Elegí una foto para tu historia.");
+    if (!storyMedia) {
+      setError("Elegí una foto o un video para tu historia.");
       return;
     }
     setBusy(true);
@@ -446,16 +502,19 @@ export function SocialHub({ session }: { session: Session }) {
     setNotice("");
     let mediaPath = "";
     try {
-      mediaPath = await uploadImage(storyImage, session.user.id, "stories");
+      const upload = await uploadMedia(storyMedia, session.user.id, "stories", "story");
+      mediaPath = upload.path;
       const { error: insertError } = await supabase.from("stories").insert({
         user_id: session.user.id,
         caption: storyText.trim(),
         media_path: mediaPath,
+        media_kind: upload.kind,
+        media_duration_seconds: upload.durationSeconds,
       });
       if (insertError) throw insertError;
       form.reset();
       setStoryText("");
-      setStoryImage(null);
+      setStoryMedia(null);
       setNotice("Historia publicada. Se eliminará de la vista en 24 horas.");
       await loadData();
     } catch (caught) {
@@ -624,6 +683,8 @@ export function SocialHub({ session }: { session: Session }) {
     try {
       const { data, error: rpcError } = await supabase.rpc("get_or_create_direct_conversation", { p_other_user_id: otherUserId });
       if (rpcError) throw rpcError;
+      setChatMedia(null);
+      setDraft("");
       setSelectedConversation(String(data));
       setQuery("");
       setNotice("");
@@ -635,24 +696,85 @@ export function SocialHub({ session }: { session: Session }) {
     }
   }
 
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Este navegador no permite grabar audio. Podés adjuntar un archivo de audio.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      const preferredType = ["audio/webm;codecs=opus", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, preferredType ? { mimeType: preferredType } : undefined);
+      recorderRef.current = recorder;
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = () => setError("No se pudo grabar el audio. Revisá los permisos del micrófono e intentá otra vez.");
+      recorder.onstop = () => {
+        const type = recorder.mimeType || "audio/webm";
+        const file = new File(chunks, `nota-de-voz-${Date.now()}`, { type });
+        try {
+          describeSocialMedia(file, "chat");
+          setChatMedia(file);
+          setError("");
+        } catch (caught) {
+          setError(describeError(caught));
+        }
+        stream.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        recorderRef.current = null;
+        setRecording(false);
+      };
+      recorder.start();
+      setError("");
+      setRecording(true);
+    } catch (caught) {
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordingStreamRef.current = null;
+      setError(describeError(caught));
+    }
+  }
+
+  function stopVoiceRecording() {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || !selectedConversation) return;
     const body = draft.trim();
-    if (!body) return;
+    if (!body && !chatMedia) return;
     setBusy(true);
     setError("");
+    let mediaPath: string | null = null;
     try {
+      const upload = chatMedia
+        ? await uploadMedia(chatMedia, session.user.id, "chats", "chat", selectedConversation)
+        : null;
+      mediaPath = upload?.path ?? null;
       const { error: insertError } = await supabase.from("direct_messages").insert({
         conversation_id: selectedConversation,
         sender_id: session.user.id,
-        body,
+        body: body || null,
+        media_path: mediaPath,
+        media_kind: upload?.kind ?? null,
+        media_duration_seconds: upload?.durationSeconds ?? null,
       });
       if (insertError) throw insertError;
       setDraft("");
+      setChatMedia(null);
       await loadData();
     } catch (caught) {
-      setError(describeError(caught));
+      if (mediaPath) {
+        const { error: cleanupError } = await supabase.storage.from("community-media").remove([mediaPath]);
+        setError(cleanupError
+          ? `${describeError(caught)} No se pudo limpiar el archivo subido (${describeError(cleanupError)}).`
+          : describeError(caught));
+      } else {
+        setError(describeError(caught));
+      }
     } finally {
       setBusy(false);
     }
@@ -684,11 +806,12 @@ export function SocialHub({ session }: { session: Session }) {
     }
   }
 
-  function chooseFile(event: ChangeEvent<HTMLInputElement>, setter: (file: File | null) => void) {
+  async function chooseFile(event: ChangeEvent<HTMLInputElement>, setter: (file: File | null) => void, context: SocialMediaContext) {
     const file = event.target.files?.[0] ?? null;
     if (!file) return;
     try {
-      imageExtension(file);
+      const descriptor = describeSocialMedia(file, context);
+      if (descriptor.kind === "video") await getVideoDurationSeconds(file);
       setError("");
       setter(file);
     } catch (caught) {
@@ -720,7 +843,8 @@ export function SocialHub({ session }: { session: Session }) {
                 <form className="social-compose" onSubmit={submitPost}>
                   <label htmlFor="social-post">Compartí algo con la comunidad</label>
                   <textarea id="social-post" value={postText} onChange={(event) => setPostText(event.target.value)} maxLength={1000} rows={3} placeholder="¿Cómo estuvo la cancha hoy?" />
-                  <div className="social-compose-footer"><label className="social-file"><ImagePlus size={16} />{postImage?.name ?? "Agregar foto"}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => chooseFile(event, setPostImage)} /></label><button className="he-primary" disabled={busy || (!postText.trim() && !postImage)}><Send size={15} /> Publicar</button></div>
+                  <div className="social-compose-footer"><label className="social-file"><ImagePlus size={16} />{postMedia?.name ?? "Agregar foto o video"}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={(event) => void chooseFile(event, setPostMedia, "post")} /></label><button className="he-primary" disabled={busy || (!postText.trim() && !postMedia)}><Send size={15} /> Publicar</button></div>
+                  <small className="social-media-hint">Imágenes hasta 8 MB · videos de hasta 60 s y 25 MB</small>
                 </form>
                 <div className="social-post-list">
                   {posts.map((post) => {
@@ -730,7 +854,7 @@ export function SocialHub({ session }: { session: Session }) {
                     return <article className="social-post" key={post.id}>
                       <div className="social-post-author"><span className="social-avatar">{(peopleById[post.author_id] ?? "J").slice(0, 1)}</span><div><b>{peopleById[post.author_id] ?? "Jugador"}</b><time>{new Date(post.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}</time></div></div>
                       <p className="social-post-text">{post.caption}</p>
-                      {post.media_url && <img className="social-post-image" src={post.media_url} alt="Foto compartida por un jugador" />}
+                      {post.media_url && <MediaPreview kind={post.media_kind ?? "image"} src={post.media_url} className="social-post-image" label="Publicación" />}
                       <div className="social-post-actions"><button className={liked ? "liked" : ""} onClick={() => void toggleReaction(post.id)} disabled={busy}><Heart size={16} fill={liked ? "currentColor" : "none"} /> {postReactions.length} Me gusta</button><span><MessageCircle size={16} /> {postComments.length} comentarios</span></div>
                       {postComments.map((comment) => <div className="social-comment" key={comment.id}><b>{peopleById[comment.user_id] ?? "Jugador"}</b><span>{comment.body}</span></div>)}
                       <form className="social-comment-form" onSubmit={(event) => void submitComment(event, post.id)}><input aria-label="Escribir comentario" value={commentDrafts[post.id] ?? ""} onChange={(event) => setCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))} maxLength={500} placeholder="Sumate a la charla..." /><button aria-label="Enviar comentario" disabled={busy || !(commentDrafts[post.id] ?? "").trim()}><Send size={16} /></button></form>
@@ -742,9 +866,35 @@ export function SocialHub({ session }: { session: Session }) {
               <aside className="social-side-note"><ShieldCheck size={18} /><b>Una comunidad cuidada</b><p>Las publicaciones, reacciones y comentarios se guardan en Supabase y solo usuarios autenticados pueden acceder.</p></aside>
             </div>
           )}
+          {section === "discover" && <div className="social-content">
+            <section className="social-discover-tools">
+              <label className="social-discover-search"><Compass size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar jugadores, zonas, niveles y publicaciones" aria-label="Buscar en la comunidad" /></label>
+              <div className="social-discover-filters" aria-label="Filtrar por deporte">
+                {(["all", "padel", "tennis"] as const).map((sport) => <button key={sport} className={discoverSport === sport ? "selected" : ""} onClick={() => setDiscoverSport(sport)}>{sport === "all" ? "Todos" : sport === "padel" ? "Pádel" : "Tenis"}</button>)}
+              </div>
+            </section>
+            <section className="social-discover-section">
+              <h3><UsersRound size={17} /> Jugadores <span>{discoveredPeople.length}</span></h3>
+              <div className="social-discover-people">{discoveredPeople.map((person) => <article className="social-discover-person" key={person.id}>
+                <span className="social-avatar">{person.display_name.slice(0, 1)}</span><div><b>{person.display_name}</b><small>{person.approximate_zone || "Zona sin indicar"}{person.sports.length ? ` · ${person.sports.map((sport) => sport === "padel" ? "Pádel" : "Tenis").join(" · ")}` : ""}</small>{person.bio && <p>{person.bio}</p>}</div>
+                <button className="he-secondary" onClick={() => void openConversation(person.id)} disabled={busy}>Mensaje</button>
+              </article>)}
+              {!discoveredPeople.length && <Empty icon={<UsersRound />} title="No encontramos jugadores" text="Probá con otro nombre, zona o deporte." />}
+              </div>
+            </section>
+            <section className="social-discover-section">
+              <h3><MessageSquareText size={17} /> Publicaciones <span>{discoveredPosts.length}</span></h3>
+              <div className="social-discover-posts">{discoveredPosts.slice(0, 12).map((post) => <article className="social-discover-post" key={post.id}>
+                {post.media_url && <MediaPreview kind={post.media_kind ?? "image"} src={post.media_url} className="social-discover-media" label="Publicación" />}
+                <b>{peopleById[post.author_id] ?? "Jugador"}</b><p>{post.caption}</p>
+              </article>)}
+              {!discoveredPosts.length && <Empty icon={<MessageSquareText />} title="No hay publicaciones para mostrar" text="Cuando la comunidad comparta algo, aparecerá acá." />}
+              </div>
+            </section>
+          </div>}
           {section === "stories" && <div className="social-content">
-            <form className="social-form-card" onSubmit={submitStory}><h3><ImagePlus size={18} /> Compartí una historia</h3><label>Foto<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => chooseFile(event, setStoryImage)} required /></label><label>Texto (opcional)<input value={storyText} onChange={(event) => setStoryText(event.target.value)} maxLength={280} placeholder="Un momento de cancha..." /></label><button className="he-primary" disabled={busy || !storyImage}><Plus size={16} /> Publicar por 24 h</button></form>
-            <div className="social-story-grid">{stories.map((story) => <article className="social-story" key={story.id}>{story.media_url && <img src={story.media_url} alt={`Historia de ${peopleById[story.user_id] ?? "un jugador"}`} />}<div><b>{peopleById[story.user_id] ?? "Jugador"}</b><span>{story.caption || "En la cancha"}</span><small>Vence {new Date(story.expires_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</small></div></article>)}{!stories.length && <Empty icon={<ImagePlus />} title="No hay historias activas" text="Las historias con foto duran 24 horas." />}</div>
+            <form className="social-form-card" onSubmit={submitStory}><h3><ImagePlus size={18} /> Compartí una historia</h3><label>Foto o video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={(event) => void chooseFile(event, setStoryMedia, "story")} required /></label><small className="social-media-hint">Imágenes hasta 8 MB · videos de hasta 60 s y 25 MB</small><label>Texto (opcional)<input value={storyText} onChange={(event) => setStoryText(event.target.value)} maxLength={280} placeholder="Un momento de cancha..." /></label><button className="he-primary" disabled={busy || !storyMedia}><Plus size={16} /> Publicar por 24 h</button></form>
+            <div className="social-story-grid">{stories.map((story) => <article className="social-story" key={story.id}>{story.media_url && <MediaPreview kind={story.media_kind} src={story.media_url} className="social-story-media" label={`Historia de ${peopleById[story.user_id] ?? "un jugador"}`} />}<div><b>{peopleById[story.user_id] ?? "Jugador"}</b><span>{story.caption || "En la cancha"}</span><small>Vence {new Date(story.expires_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</small></div></article>)}{!stories.length && <Empty icon={<ImagePlus />} title="No hay historias activas" text="Las historias con fotos o videos duran 24 horas." />}</div>
           </div>}
           {section === "teams" && <div className="social-content">
             <form className="social-form-card social-form-grid" onSubmit={createTeam}><h3><UsersRound size={18} /> Crear equipo</h3><label>Nombre<input name="name" required minLength={3} maxLength={80} placeholder="Ej. Pádel del Parque" /></label><label>Deporte<select name="sport"><option value="padel">Pádel</option><option value="tennis">Tenis</option></select></label><label>Zona aproximada<input name="zone" required maxLength={100} placeholder="Ej. Palermo, CABA" /></label><label>Descripción<input name="description" maxLength={500} placeholder="Contá qué tipo de equipo son" /></label><label className="social-checkbox"><input type="checkbox" name="is_recruiting" /> Buscamos integrantes</label><button className="he-primary" disabled={busy}><Plus size={16} /> Crear equipo</button></form>
@@ -773,8 +923,8 @@ export function SocialHub({ session }: { session: Session }) {
             })}{!tournaments.length && <Empty icon={<Trophy />} title="No hay torneos publicados" text="Organizá una competencia gratuita en tu zona." />}</div>
           </div>}
           {section === "chats" && <div className="social-chat">
-            <aside className="social-chat-list"><label>Buscar jugador<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nombre..." /></label>{query.trim() && people.filter((person) => person.id !== session.user.id && person.display_name.toLocaleLowerCase("es-AR").includes(query.toLocaleLowerCase("es-AR"))).slice(0, 8).map((person) => <button key={person.id} onClick={() => void openConversation(person.id)} disabled={busy}><span className="social-avatar">{person.display_name.slice(0, 1)}</span>{person.display_name}<Plus size={15} /></button>)}<b>Conversaciones</b>{conversations.map((conversation) => {const otherId = conversation.participant_low === session.user.id ? conversation.participant_high : conversation.participant_low;return <button key={conversation.id} className={selectedConversation === conversation.id ? "active" : ""} onClick={() => setSelectedConversation(conversation.id)}><span className="social-avatar">{(peopleById[otherId] ?? "J").slice(0, 1)}</span>{peopleById[otherId] ?? "Jugador"}</button>;})}{!conversations.length && <small>Todavía no hay conversaciones.</small>}</aside>
-            <div className="social-chat-thread">{selectedConversation ? <><div className="social-chat-messages">{selectedMessages.map((message) => <div className={message.sender_id === session.user.id ? "mine" : ""} key={message.id}><p>{message.body}</p><time>{new Date(message.created_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</time></div>)}</div><form onSubmit={sendMessage}><input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} placeholder="Escribí un mensaje..." /><button aria-label="Enviar mensaje" disabled={busy || !draft.trim()}><Send size={17} /></button></form></> : <Empty icon={<MessageCircle />} title="Tus conversaciones" text="Buscá un jugador y abrí un chat privado. Solo los participantes pueden leer sus mensajes." />}</div>
+            <aside className="social-chat-list"><label>Buscar jugador<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nombre..." /></label>{query.trim() && people.filter((person) => person.id !== session.user.id && person.display_name.toLocaleLowerCase("es-AR").includes(query.toLocaleLowerCase("es-AR"))).slice(0, 8).map((person) => <button key={person.id} onClick={() => void openConversation(person.id)} disabled={busy || recording}><span className="social-avatar">{person.display_name.slice(0, 1)}</span>{person.display_name}<Plus size={15} /></button>)}<b>Conversaciones</b>{conversations.map((conversation) => {const otherId = conversation.participant_low === session.user.id ? conversation.participant_high : conversation.participant_low;return <button key={conversation.id} className={selectedConversation === conversation.id ? "active" : ""} onClick={() => {setChatMedia(null);setDraft("");setSelectedConversation(conversation.id);}} disabled={recording}><span className="social-avatar">{(peopleById[otherId] ?? "J").slice(0, 1)}</span>{peopleById[otherId] ?? "Jugador"}</button>;})}{!conversations.length && <small>Todavía no hay conversaciones.</small>}</aside>
+            <div className="social-chat-thread">{selectedConversation ? <><div className="social-chat-messages">{selectedMessages.map((message) => <div className={message.sender_id === session.user.id ? "mine" : ""} key={message.id}>{message.body && <p>{message.body}</p>}{message.media_url && <MediaPreview kind={message.media_kind ?? "image"} src={message.media_url} className="social-chat-media" label="Archivo compartido" />}<time>{new Date(message.created_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</time></div>)}</div>{chatMedia && <div className="social-selected-file"><span>{chatMedia.name}</span><button type="button" onClick={() => setChatMedia(null)} aria-label="Quitar archivo"><X size={15} /></button></div>}<form onSubmit={sendMessage}><input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} placeholder="Escribí un mensaje..." /><label className="social-chat-attach" title="Adjuntar imagen, video o audio"><ImagePlus size={17} /><input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/webm,audio/mp4,audio/mpeg,audio/ogg,audio/wav" onChange={(event) => void chooseFile(event, setChatMedia, "chat")} /></label><button type="button" className={`social-record-button ${recording ? "recording" : ""}`} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} title={recording ? "Finalizar nota de voz" : "Grabar nota de voz"}>{recording ? <span className="social-recording-dot" /> : <Mic size={17} />}</button><button aria-label="Enviar mensaje" disabled={busy || (!draft.trim() && !chatMedia)}><Send size={17} /></button></form>{recording && <small className="social-recording-label">Grabando... tocá el botón rojo para finalizar</small>}</> : <Empty icon={<MessageCircle />} title="Tus conversaciones" text="Buscá un jugador y abrí un chat privado. Solo los participantes pueden leer sus mensajes." />}</div>
           </div>}
           {section === "activity" && <div className="social-content"><div className="social-activity-header"><div><h3>Actividad reciente</h3><p>Las reacciones, comentarios, solicitudes y mensajes generan avisos en tu cuenta.</p></div><div><button className="he-secondary" onClick={() => void enableBrowserNotifications()}><Bell size={16} /> Notificaciones del navegador</button><button className="he-ghost" onClick={() => void markNotificationsRead()} disabled={!unreadCount}>Marcar leídas</button></div></div><div className="social-notifications">{notifications.map((notification) => <article className={!notification.read_at ? "unread" : ""} key={notification.id}><span className="social-avatar">{(notification.actor_id ? peopleById[notification.actor_id] : "H")?.slice(0, 1) ?? "H"}</span><div><b>{notification.actor_id ? peopleById[notification.actor_id] ?? "Jugador" : "Hay Equipo"}</b><p>{notification.body}</p><time>{new Date(notification.created_at).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" })}</time></div><i /></article>)}{!notifications.length && <Empty icon={<Bell />} title="Todo al día" text="Cuando alguien interactúe con vos, el aviso va a aparecer acá." />}</div></div>}
         </>
@@ -785,4 +935,19 @@ export function SocialHub({ session }: { session: Session }) {
 
 function Empty({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return <div className="social-empty"><span>{icon}</span><b>{title}</b><p>{text}</p></div>;
+}
+
+function MediaPreview({ kind, src, className, label }: {
+  kind: SocialMediaKind | "image";
+  src: string;
+  className: string;
+  label: string;
+}) {
+  if (kind === "video") {
+    return <video className={className} src={src} controls playsInline preload="metadata" aria-label={`${label}, video`} />;
+  }
+  if (kind === "audio") {
+    return <audio className={className} src={src} controls preload="metadata" aria-label={`${label}, audio`} />;
+  }
+  return <img className={className} src={src} alt={label} loading="lazy" />;
 }

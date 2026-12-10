@@ -10,11 +10,12 @@ referencia y no se utiliza por la web actual.
 
 - Registro, inicio de sesión, verificación de correo y recuperación de contraseña con Supabase Auth.
 - Perfil deportivo editable, con pádel/tenis, nivel y modalidad.
-- Muro con publicaciones reales de texto/foto, reacciones y comentarios.
-- Fotos privadas en publicaciones e historias de 24 horas.
+- Muro con publicaciones reales de texto/foto/video, reacciones y comentarios.
+- Historias privadas de foto/video que vencen a las 24 horas.
 - Reacciones, comentarios, equipos con solicitudes de ingreso y torneos gratuitos con cupos protegidos.
-- Mensajes directos privados y notificaciones dentro de la aplicación; avisos del navegador opcionales.
-- Exploración de jugadores y partidos con datos reales de Supabase.
+- Chat privado de texto, imagen, video, audio subido y notas de voz grabadas desde el navegador.
+- Exploración de jugadores, deportes y publicaciones con filtros de pádel/tenis.
+- Pasaporte deportivo y rankings simples por victorias; solo cuentan resultados confirmados por todos los participantes.
 - Creación de partidos, solicitudes de lugar y aprobación del organizador.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
 - Interfaz mobile-first; no usa datos ficticios como fuente de verdad.
@@ -27,10 +28,11 @@ evitar volver a enviar enlaces a `localhost`. Google OAuth se muestra solo si
 El acceso por teléfono no está habilitado porque el envío de SMS puede generar
 cargos.
 
-Resultados deportivos verificados, Pasaporte Deportivo, PDF y moderación
-todavía no están disponibles en la web. Chat, historias, equipos, torneos,
-reacciones, comentarios y fotos usan ahora Supabase; las historias expiran
-después de 24 horas y los avisos del navegador requieren permiso del usuario.
+Los límites multimedia de la demo son 8 MB para imágenes, 25 MB y hasta 60
+segundos para videos, y 10 MB para audio. Chat, historias, equipos, torneos,
+reacciones, comentarios y resultados usan Supabase; los medios se guardan en
+un bucket privado y los adjuntos del chat solo son visibles para sus
+participantes. Los avisos del navegador requieren permiso del usuario.
 Las notificaciones en segundo plano no se garantizan si la página está cerrada.
 La aplicación Flutter de referencia usa Firebase para su perfil de
 producción y `SharedPreferences`/datos semilla para las pantallas de
@@ -39,16 +41,19 @@ demostración; no comparte identidad ni backend con esta web Supabase.
 La brecha completa entre ambas aplicaciones y los pendientes para abrir el
 producto a usuarios se detallan en [paridad móvil/web](docs/WEB_MOBILE_PARITY.md),
 [readiness](docs/PRODUCTION_READINESS.md) y [pruebas](docs/TESTING_REPORT.md).
+La versión publicada está disponible para pruebas demo con cuentas propias o
+de prueba; los límites pendientes están separados del estado de demo en esos
+documentos.
 
 ## Estado de publicación
 
 | Parte | Estado |
 | --- | --- |
-| Esquema Supabase | Aplicadas las migraciones de pádel/tenis, seguridad, partidos y funciones sociales; RLS habilitado. |
-| Web | MVP de pádel/tenis con comunidad, fotos y mensajería conectadas; compilación de producción verificada. |
+| Esquema Supabase | Migración multimedia y pasaporte aplicada; políticas RLS, RPCs y vista de estadísticas verificadas. |
+| Web | Demo MVP con multimedia, búsqueda, confirmación de resultados y rankings; build de producción verificado. |
 | GitHub Pages | Publicación automatizada desde `main` en `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`. |
 | Netlify | `https://salepartido.netlify.app/` permanece en línea, pero los nuevos despliegues de producción están pausados por el plan del equipo. |
-| Prueba con usuarios | Pendiente validar Auth por correo y los flujos sociales/partidos entre dos cuentas reales. |
+| Prueba con usuarios | Lista para demo; falta cerrar validación de correo real y flujos entre dos cuentas. |
 
 ## Desarrollo local
 Requisitos: Node.js 20.19+ o 22.12+.
@@ -73,14 +78,15 @@ correctamente los recursos bajo `/hay-equipo-web/`. Netlify sigue configurado
 por `netlify.toml`, pero no se usa como destino de producción mientras los
 despliegues del equipo sigan pausados.
 
-En Supabase, configurar Authentication → URL Configuration:
+En Supabase, Authentication → URL Configuration ya está configurado para la
+demo publicada:
 
 - Site URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/`.
-- Redirect URL: `https://lautarosalaprogramacionpython.github.io/hay-equipo-web/**`.
+- Redirects permitidos para la web: registro, recuperación y OAuth.
 - Para desarrollo local, permitir también `http://localhost:5173/**`.
-- Luego de publicar, solicitar enlaces nuevos y probar confirmación y
-  recuperación en el dominio publicado. Los enlaces antiguos que apuntan a
-  `localhost:3000` no se corrigen retroactivamente.
+- Confirmación por correo está activa. Los enlaces antiguos que apuntan a
+  `localhost:3000` no se corrigen retroactivamente; pedir uno nuevo desde la
+  web publicada.
 
 Para habilitar Google, creá un cliente OAuth de tipo Web en [Google Auth Platform](https://console.cloud.google.com/auth/clients):
 
@@ -92,9 +98,10 @@ Para habilitar Google, creá un cliente OAuth de tipo Web en [Google Auth Platfo
 
 El repositorio es público y la clave publishable de Supabase se inyecta en el
 workflow de Pages; no agregues `service_role`, contraseñas ni claves privadas.
-Antes de invitar usuarios, confirmar que el workflow terminó correctamente,
-que Supabase permite las URLs anteriores y probar registro, perfil y partidos
-con dos cuentas reales.
+La protección contra contraseñas filtradas requiere el plan Pro de Supabase y
+se deja desactivada durante la demo en plan Free. Usá cuentas de prueba y
+revisá las limitaciones en el informe de readiness antes de abrir el producto
+al público.
 El plan gratuito de hosting/database puede servir para comenzar, sujeto a sus
 límites, pausas y políticas vigentes; revisar consumo antes de abrir el acceso.
 

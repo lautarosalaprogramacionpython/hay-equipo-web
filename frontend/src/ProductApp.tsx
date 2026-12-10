@@ -14,11 +14,13 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trophy,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
+import { parseMatchScore } from "./matchScore.js";
 import { supabase } from "./supabase";
 import "./product.css";
 
@@ -26,7 +28,7 @@ const SocialHub = lazy(() => import("./SocialHub").then((module) => ({ default: 
 
 type Sport = "padel" | "tennis";
 type MatchStatus = "proposed" | "confirmed" | "completed" | "cancelled";
-type Tab = "wall" | "matches" | "players" | "profile";
+type Tab = "wall" | "matches" | "players" | "passport" | "profile";
 
 interface Profile {
   id: string;
@@ -68,6 +70,31 @@ interface DirectoryPlayer extends Profile {
   sports: PlayerSport[];
 }
 
+interface MatchResult {
+  id: string;
+  match_id: string;
+  submitted_by: string;
+  score: string;
+  team_a_players: string[];
+  team_b_players: string[];
+  winner_side: 1 | 2;
+  status: "pending" | "verified" | "disputed";
+}
+
+interface MatchConfirmation {
+  result_id: string;
+  player_id: string;
+  status: "pending" | "confirmed" | "disputed";
+}
+
+interface PlayerMatchStats {
+  sport: Sport;
+  player_id: string;
+  matches_played: number;
+  wins: number;
+  losses: number;
+}
+
 const sportNames: Record<Sport, string> = { padel: "Pádel", tennis: "Tenis" };
 const levelOptions = ["Inicial", "Principiante", "Intermedio", "Avanzado"];
 const modalityNames: Record<string, string> = {
@@ -101,8 +128,12 @@ export function ProductApp({ session }: { session: Session }) {
   const [sports, setSports] = useState<PlayerSport[]>([]);
   const [players, setPlayers] = useState<DirectoryPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+  const [playedMatches, setPlayedMatches] = useState<Match[]>([]);
   const [participants, setParticipants] = useState<Record<string, Participant[]>>({});
   const [playerNames, setPlayerNames] = useState<Record<string, string>>({});
+  const [matchResults, setMatchResults] = useState<MatchResult[]>([]);
+  const [resultConfirmations, setResultConfirmations] = useState<MatchConfirmation[]>([]);
+  const [playerStats, setPlayerStats] = useState<PlayerMatchStats[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -120,16 +151,19 @@ export function ProductApp({ session }: { session: Session }) {
     setError("");
 
     try {
-      const [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult] =
+      const [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult, playedMatchResult, statsResult, resultsResult] =
         await Promise.all([
           supabase.from("profiles").select("id,display_name,bio,approximate_zone").eq("id", session.user.id).maybeSingle(),
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").eq("player_id", session.user.id),
           supabase.from("profiles").select("id,display_name,bio,approximate_zone").neq("id", session.user.id).order("display_name").limit(100),
           supabase.from("player_sports").select("id,player_id,sport,level,modality,dominant_hand,years_playing").neq("player_id", session.user.id),
           supabase.from("matches").select("id,creator_id,sport,modality,zone,scheduled_at,level,status,invitation_token,max_participants").gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").order("scheduled_at").limit(100),
+          supabase.from("matches").select("id,creator_id,sport,modality,zone,scheduled_at,level,status,invitation_token,max_participants").lt("scheduled_at", new Date().toISOString()).neq("status", "cancelled").order("scheduled_at", { ascending: false }).limit(100),
+          supabase.from("player_match_stats").select("sport,player_id,matches_played,wins,losses"),
+          supabase.from("match_results").select("id,match_id,submitted_by,score,team_a_players,team_b_players,winner_side,status").order("created_at", { ascending: false }).limit(500),
         ]);
 
-      for (const result of [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult]) {
+      for (const result of [profileResult, sportsResult, directoryResult, directorySportsResult, matchResult, playedMatchResult, statsResult, resultsResult]) {
         if (result.error) throw result.error;
       }
 
@@ -150,6 +184,8 @@ export function ProductApp({ session }: { session: Session }) {
       const directoryProfiles = (directoryResult.data ?? []) as Profile[];
       const directorySports = (directorySportsResult.data ?? []) as PlayerSport[];
       const foundMatches = (matchResult.data ?? []) as Match[];
+      const foundPlayedMatches = (playedMatchResult.data ?? []) as Match[];
+      const foundResults = (resultsResult.data ?? []) as MatchResult[];
       const sportsByPlayer = new Map<string, PlayerSport[]>();
       for (const item of directorySports) {
         const current = sportsByPlayer.get(item.player_id) ?? [];
@@ -164,24 +200,47 @@ export function ProductApp({ session }: { session: Session }) {
         sports: sportsByPlayer.get(player.id) ?? [],
       })));
       setMatches(foundMatches);
-      if (foundMatches.length) {
+      setPlayedMatches(foundPlayedMatches);
+      setPlayerStats((statsResult.data ?? []) as PlayerMatchStats[]);
+      setMatchResults(foundResults);
+      const resultIds = foundResults.map((item) => item.id);
+      if (resultIds.length) {
+        const confirmationResult = await supabase.from("match_result_confirmations")
+          .select("result_id,player_id,status").in("result_id", resultIds);
+        if (confirmationResult.error) throw confirmationResult.error;
+        setResultConfirmations((confirmationResult.data ?? []) as MatchConfirmation[]);
+      } else {
+        setResultConfirmations([]);
+      }
+      const allMatches = [...foundMatches, ...foundPlayedMatches];
+      if (allMatches.length) {
         const participantResult = await supabase
           .from("match_participants")
           .select("match_id,player_id,attendance_status")
-          .in("match_id", foundMatches.map((item) => item.id));
+          .in("match_id", allMatches.map((item) => item.id));
         if (participantResult.error) throw participantResult.error;
         const participantMap: Record<string, Participant[]> = {};
         for (const row of (participantResult.data ?? []) as Participant[]) {
           participantMap[row.match_id] = [...(participantMap[row.match_id] ?? []), row];
         }
         setParticipants(participantMap);
-        const participantIds = [...new Set((participantResult.data ?? []).map((row) => (row as Participant).player_id))];
+        const participantIds = [...new Set([
+          ...(participantResult.data ?? []).map((row) => (row as Participant).player_id),
+          ...((statsResult.data ?? []) as PlayerMatchStats[]).map((row) => row.player_id),
+        ])];
         if (participantIds.length) {
           const namesResult = await supabase.from("profiles").select("id,display_name").in("id", participantIds);
           if (namesResult.error) throw namesResult.error;
           setPlayerNames(Object.fromEntries((namesResult.data ?? []).map((row) => [row.id, row.display_name])));
         } else {
-          setPlayerNames({});
+          const rankedPlayerIds = [...new Set(((statsResult.data ?? []) as PlayerMatchStats[]).map((row) => row.player_id))];
+          if (rankedPlayerIds.length) {
+            const namesResult = await supabase.from("profiles").select("id,display_name").in("id", rankedPlayerIds);
+            if (namesResult.error) throw namesResult.error;
+            setPlayerNames(Object.fromEntries((namesResult.data ?? []).map((row) => [row.id, row.display_name])));
+          } else {
+            setPlayerNames({});
+          }
         }
       } else {
         setParticipants({});
@@ -201,6 +260,10 @@ export function ProductApp({ session }: { session: Session }) {
   const filteredMatches = useMemo(
     () => matches.filter((match) => sportFilter === "all" || match.sport === sportFilter),
     [matches, sportFilter],
+  );
+  const filteredPlayedMatches = useMemo(
+    () => playedMatches.filter((match) => sportFilter === "all" || match.sport === sportFilter),
+    [playedMatches, sportFilter],
   );
   const filteredPlayers = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("es-AR");
@@ -260,6 +323,59 @@ export function ProductApp({ session }: { session: Session }) {
       }
 
       setNotice("Perfil guardado.");
+      setRefreshIndex((value) => value + 1);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitMatchResult(match: Match, score: string, teamAPlayers: string[]) {
+    if (!supabase) return;
+    try {
+      const parsed = parseMatchScore(score);
+      const confirmedPlayers = (participants[match.id] ?? [])
+        .filter((participant) => participant.attendance_status === "confirmed")
+        .map((participant) => participant.player_id);
+      const teamSize = match.max_participants === 2 ? 1 : 2;
+      if (confirmedPlayers.length !== match.max_participants || teamAPlayers.length !== teamSize) {
+        throw new Error("Confirmá todos los jugadores y elegí integrantes válidos para el Equipo A.");
+      }
+      const teamBPlayers = confirmedPlayers.filter((playerId) => !teamAPlayers.includes(playerId));
+      if (teamBPlayers.length !== teamSize) throw new Error("La asignación de equipos no es válida.");
+      setSaving(true);
+      setError("");
+      setNotice("");
+      const { error: rpcError } = await supabase.rpc("submit_match_result", {
+        p_match_id: match.id,
+        p_score: parsed.score,
+        p_team_a_players: teamAPlayers,
+        p_team_b_players: teamBPlayers,
+        p_winner_side: parsed.winnerSide,
+      });
+      if (rpcError) throw rpcError;
+      setNotice("Resultado enviado. Se contará en las estadísticas cuando todos los jugadores lo confirmen.");
+      setRefreshIndex((value) => value + 1);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function respondToResult(resultId: string, confirm: boolean) {
+    if (!supabase) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error: rpcError } = await supabase.rpc("respond_to_match_result", {
+        p_result_id: resultId,
+        p_confirm: confirm,
+      });
+      if (rpcError) throw rpcError;
+      setNotice(confirm ? "Resultado confirmado." : "Resultado marcado para revisión; no sumará al ranking.");
       setRefreshIndex((value) => value + 1);
     } catch (caught) {
       setError(messageOf(caught));
@@ -367,6 +483,7 @@ export function ProductApp({ session }: { session: Session }) {
           <button className={tab === "wall" ? "active" : ""} onClick={() => setTab("wall")}><MessageSquareText size={18} /> Comunidad</button>
           <button className={tab === "matches" ? "active" : ""} onClick={() => setTab("matches")}><CalendarDays size={18} /> Partidos</button>
           <button className={tab === "players" ? "active" : ""} onClick={() => setTab("players")}><UsersRound size={18} /> Jugadores</button>
+          <button className={tab === "passport" ? "active" : ""} onClick={() => setTab("passport")}><Trophy size={18} /> Pasaporte</button>
           <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
         </nav>
         <button className="he-account" onClick={() => void signOut()} title="Cerrar sesión"><span>{displayName}</span><LogOut size={17} /></button>
@@ -376,8 +493,8 @@ export function ProductApp({ session }: { session: Session }) {
         <section className="he-welcome">
           <div>
             <p className="he-kicker"><Sparkles size={15} /> {tab === "wall" ? "LA COMUNIDAD DE HAY EQUIPO" : "EL PRÓXIMO PARTIDO EMPIEZA ACÁ"}</p>
-            <h1>{tab === "wall" ? "Compartí lo que pasa en la cancha." : tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : "Tu perfil deportivo."}</h1>
-            <p className="he-lede">{tab === "wall" ? "Novedades y publicaciones reales de jugadores." : "Una comunidad para conectar, coordinar y salir a jugar."}</p>
+            <h1>{tab === "wall" ? "Compartí lo que pasa en la cancha." : tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : tab === "passport" ? "Tu historia deportiva, partido a partido." : "Tu perfil deportivo."}</h1>
+            <p className="he-lede">{tab === "wall" ? "Novedades y publicaciones reales de jugadores." : tab === "passport" ? "Estadísticas y rankings construidos solo con resultados confirmados." : "Una comunidad para conectar, coordinar y salir a jugar."}</p>
           </div>
           <CourtArtwork className="he-welcome-court" />
           {tab === "matches" && <button className="he-primary" onClick={() => { setError(""); setMatchFormOpen(true); }}><Plus size={18} /> Publicar partido</button>}
@@ -386,7 +503,7 @@ export function ProductApp({ session }: { session: Session }) {
         {error && <div className="he-alert error" role="alert"><CircleAlert size={18} /><span>{error}</span><button aria-label="Cerrar aviso" onClick={() => setError("")}><X size={17} /></button></div>}
         {notice && <div className="he-alert success" role="status"><Check size={18} /><span>{notice}</span><button aria-label="Cerrar aviso" onClick={() => setNotice("")}><X size={17} /></button></div>}
 
-        {(tab === "matches" || tab === "players") && (
+        {(tab === "matches" || tab === "players" || tab === "passport") && (
           <section className="he-toolbar" aria-label="Filtros">
             <div className="he-filters">
               <button className={sportFilter === "all" ? "selected" : ""} onClick={() => setSportFilter("all")}>Todos</button>
@@ -402,6 +519,20 @@ export function ProductApp({ session }: { session: Session }) {
           <div className="he-state"><span className="he-spinner" /><p>Cargando información real...</p></div>
         ) : tab === "profile" ? (
           profile ? <ProfileEditor profile={profile} sports={sports} saving={saving} onSubmit={saveProfile} /> : null
+        ) : tab === "passport" ? (
+          <PlayerPassport
+            currentUserId={session.user.id}
+            sportFilter={sportFilter}
+            playerStats={playerStats}
+            playerNames={playerNames}
+            matches={filteredPlayedMatches}
+            participants={participants}
+            results={matchResults}
+            confirmations={resultConfirmations}
+            saving={saving}
+            onSubmit={submitMatchResult}
+            onRespond={respondToResult}
+          />
         ) : tab === "wall" ? (
           <Suspense fallback={<div className="he-state"><span className="he-spinner" /><p>Cargando comunidad...</p></div>}>
             <SocialHub session={session} />
@@ -462,6 +593,125 @@ function SportGlyph({ sport }: { sport: Sport }) {
       <circle cx="18" cy="18" r="13" fill="none" stroke="currentColor" strokeWidth="2.5" />
       <path d="M8 10c6 2 9 7 9 16m11-16c-6 2-9 7-9 16" fill="none" stroke="currentColor" strokeWidth="2" />
     </svg>
+  );
+}
+
+function PlayerPassport({ currentUserId, sportFilter, playerStats, playerNames, matches, participants, results, confirmations, saving, onSubmit, onRespond }: {
+  currentUserId: string;
+  sportFilter: "all" | Sport;
+  playerStats: PlayerMatchStats[];
+  playerNames: Record<string, string>;
+  matches: Match[];
+  participants: Record<string, Participant[]>;
+  results: MatchResult[];
+  confirmations: MatchConfirmation[];
+  saving: boolean;
+  onSubmit: (match: Match, score: string, teamAPlayers: string[]) => void;
+  onRespond: (resultId: string, confirm: boolean) => void;
+}) {
+  const resultsByMatch = new Map(results.map((result) => [result.match_id, result]));
+  const reportableMatches = matches.filter((match) => {
+    const confirmed = (participants[match.id] ?? []).filter((item) => item.attendance_status === "confirmed");
+    const result = resultsByMatch.get(match.id);
+    return confirmed.some((item) => item.player_id === currentUserId)
+      && confirmed.length === match.max_participants
+      && (!result || result.status === "disputed");
+  });
+  const isMyMatch = (matchId: string) => (participants[matchId] ?? [])
+    .some((participant) => participant.player_id === currentUserId);
+  const pendingResults = results.filter((result) => result.status === "pending" && isMyMatch(result.match_id));
+  const disputedResults = results.filter((result) => result.status === "disputed" && isMyMatch(result.match_id));
+  const sports = sportFilter === "all" ? ["padel", "tennis"] as const : [sportFilter];
+
+  return (
+    <div className="he-passport">
+      <section className="he-passport-intro">
+        <div><p className="he-kicker"><Trophy size={15} /> PASAPORTE DEPORTIVO</p><h2>Resultados reales, validados por quienes jugaron.</h2><p>Un partido suma a las estadísticas y al ranking de su deporte cuando todos los participantes confirman el marcador.</p></div>
+        <Trophy size={34} />
+      </section>
+
+      {pendingResults.length > 0 && <section className="he-passport-section">
+        <h2>Resultados pendientes de confirmación</h2>
+        {pendingResults.map((result) => {
+          const confirmation = confirmations.find((item) => item.result_id === result.id && item.player_id === currentUserId);
+          const decidedCount = confirmations.filter((item) => item.result_id === result.id && item.status !== "pending").length;
+          const totalCount = confirmations.filter((item) => item.result_id === result.id).length;
+          return <article className="he-result-card" key={result.id}>
+            <div><b>{result.score}</b><span>{result.winner_side === 1 ? "Ganó Equipo A" : "Ganó Equipo B"} · {decidedCount}/{totalCount} confirmaciones</span><small>Propuesto por {playerNames[result.submitted_by] ?? "un participante"} · {sportNames[matches.find((match) => match.id === result.match_id)?.sport ?? "padel"]}</small></div>
+            {confirmation?.status === "pending" && <div><button className="he-primary" onClick={() => onRespond(result.id, true)} disabled={saving}>Confirmar</button><button className="he-ghost" onClick={() => onRespond(result.id, false)} disabled={saving}>No coincide</button></div>}
+            {!confirmation && <small>Este resultado no corresponde a uno de tus partidos.</small>}
+            {confirmation && confirmation.status !== "pending" && <small>Ya confirmaste este resultado. Esperando a los demás jugadores.</small>}
+          </article>;
+        })}
+      </section>}
+
+      <section className="he-passport-section">
+        <h2>Rankings de la comunidad</h2>
+        <p>Ordenados por victorias; solo se incluyen resultados confirmados por todos los jugadores.</p>
+        <div className="he-ranking-grid">{sports.map((sport) => {
+          const ranking = playerStats.filter((item) => item.sport === sport)
+            .sort((a, b) => b.wins - a.wins || b.matches_played - a.matches_played || (playerNames[a.player_id] ?? "").localeCompare(playerNames[b.player_id] ?? "", "es-AR"));
+          const ownStats = ranking.find((item) => item.player_id === currentUserId);
+          const ownRank = ownStats ? ranking.findIndex((item) => item.player_id === currentUserId) + 1 : null;
+          return <article className={`he-ranking-card ${sport}`} key={sport}>
+            <header><span>{sportNames[sport]}</span><Trophy size={19} /></header>
+            {ownStats ? <div className="he-passport-own"><b>Tu pasaporte</b><span>{ownRank}° puesto · {ownStats.wins} victorias · {ownStats.losses} derrotas</span></div> : <p className="he-muted">Todavía no hay resultados confirmados para tu perfil.</p>}
+            <ol>{ranking.slice(0, 10).map((item, index) => <li key={item.player_id}><span className="he-ranking-position">{index + 1}</span><b>{playerNames[item.player_id] ?? "Jugador"}</b><span>{item.wins} G · {item.losses} P</span></li>)}</ol>
+            {!ranking.length && <small>El ranking se activa cuando se confirmen los primeros resultados.</small>}
+          </article>;
+        })}</div>
+      </section>
+
+      <section className="he-passport-section">
+        <h2>Registrar un partido jugado</h2>
+        <p>Elegí quiénes integraron cada equipo e ingresá el resultado en sets.</p>
+        <div className="he-result-list">{reportableMatches.map((match) => <MatchResultForm
+          key={match.id}
+          match={match}
+          participants={(participants[match.id] ?? []).filter((item) => item.attendance_status === "confirmed")}
+          playerNames={playerNames}
+          saving={saving}
+          onSubmit={(score, teamAPlayers) => onSubmit(match, score, teamAPlayers)}
+        />)}
+        {!reportableMatches.length && <EmptyState title="No hay resultados para registrar" text="Cuando termine un partido con todos sus jugadores confirmados, vas a poder cargar el marcador acá." />}
+        </div>
+      </section>
+
+      {disputedResults.length > 0 && <section className="he-passport-section">
+        <h2>Resultados en revisión</h2>
+        {disputedResults.slice(0, 10).map((result) => <article className="he-result-card disputed" key={result.id}>
+          <div><b>{result.score}</b><span>Marcador no confirmado · no suma al ranking</span></div>
+        </article>)}
+      </section>}
+    </div>
+  );
+}
+
+function MatchResultForm({ match, participants, playerNames, saving, onSubmit }: {
+  match: Match;
+  participants: Participant[];
+  playerNames: Record<string, string>;
+  saving: boolean;
+  onSubmit: (score: string, teamAPlayers: string[]) => void;
+}) {
+  const [teamAPlayers, setTeamAPlayers] = useState<string[]>([]);
+  const [score, setScore] = useState("");
+  const teamSize = match.max_participants === 2 ? 1 : 2;
+  return (
+    <form className="he-result-form" onSubmit={(event) => {
+      event.preventDefault();
+      onSubmit(score, teamAPlayers);
+    }}>
+      <header><span className={`he-sport-icon ${match.sport}`}><SportGlyph sport={match.sport} /></span><div><b>{sportNames[match.sport]} · {match.zone}</b><small>{formatDate(match.scheduled_at)}</small></div></header>
+      <fieldset><legend>Equipo A ({teamSize})</legend>{participants.map((participant) => {
+        const checked = teamAPlayers.includes(participant.player_id);
+        return <label key={participant.player_id}><input type="checkbox" checked={checked} disabled={!checked && teamAPlayers.length >= teamSize} onChange={(event) => setTeamAPlayers((current) => event.target.checked
+          ? [...current, participant.player_id]
+          : current.filter((id) => id !== participant.player_id))} />{playerNames[participant.player_id] ?? "Jugador"}</label>;
+      })}</fieldset>
+      <label className="he-result-score">Marcador (sets)<input value={score} onChange={(event) => setScore(event.target.value)} placeholder="Ej. 6-4, 4-6, 7-5" maxLength={30} required /></label>
+      <button className="he-secondary" disabled={saving || teamAPlayers.length !== teamSize}>Enviar a confirmar</button>
+    </form>
   );
 }
 

@@ -118,6 +118,46 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .he-player-heading h2 { margin: 0; color: var(--he-navy); font-size: 16px; }
 .he-player-heading span { display: inline-flex; align-items: center; gap: 4px; color: var(--he-muted); font-size: 11px; }
 .he-player-bio { margin: 10px 0; color: #475467; font-size: 12px; line-height: 1.5; }
+.he-passport { display: grid; gap: 20px; }
+.he-passport-intro { display: flex; justify-content: space-between; gap: 20px; padding: 23px; border: 1px solid #dfe6f5; border-radius: 18px; background: linear-gradient(120deg, #fff 20%, #edf3ff); color: var(--he-blue); }
+.he-passport-intro h2 { margin: 0; color: var(--he-navy); font-size: 20px; letter-spacing: -.035em; }
+.he-passport-intro p:last-child { max-width: 640px; margin: 9px 0 0; color: var(--he-muted); font-size: 12px; line-height: 1.6; }
+.he-passport-section { display: grid; gap: 10px; }
+.he-passport-section > h2 { margin: 0; color: var(--he-navy); font-size: 18px; letter-spacing: -.03em; }
+.he-passport-section > p { margin: -4px 0 3px; color: var(--he-muted); font-size: 11px; line-height: 1.5; }
+.he-ranking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.he-ranking-card { min-width: 0; padding: 16px; border: 1px solid var(--he-line); border-radius: 15px; background: #fff; }
+.he-ranking-card > header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 11px; border-bottom: 1px solid #eef0f4; color: var(--he-blue); font-size: 13px; font-weight: 800; }
+.he-ranking-card.tennis > header { color: #ad740c; }
+.he-ranking-card > p, .he-ranking-card > small { color: var(--he-muted); font-size: 10px; }
+.he-passport-own { display: grid; gap: 4px; padding: 11px 0 7px; color: var(--he-navy); font-size: 11px; }
+.he-passport-own span { color: var(--he-muted); font-size: 10px; }
+.he-ranking-card ol { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
+.he-ranking-card li { display: flex; align-items: center; gap: 9px; min-height: 35px; border-bottom: 1px solid #f1f3f7; color: var(--he-muted); font-size: 10px; }
+.he-ranking-card li:last-child { border-bottom: 0; }
+.he-ranking-card li b { flex: 1; min-width: 0; overflow: hidden; color: var(--he-navy); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.he-ranking-position { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: #f2f5fb; color: #475467; font-size: 10px; font-weight: 800; }
+.he-ranking-card li:nth-child(-n+3) .he-ranking-position { background: #fff6da; color: #9b6205; }
+.he-result-list { display: grid; gap: 10px; }
+.he-result-form, .he-result-card { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; padding: 15px; border: 1px solid var(--he-line); border-radius: 14px; background: #fff; }
+.he-result-form > header { display: flex; align-items: center; gap: 9px; min-width: 160px; }
+.he-result-form > header .he-sport-icon { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; }
+.he-result-form > header > div { display: grid; gap: 4px; }
+.he-result-form > header b, .he-result-card b { color: var(--he-navy); font-size: 11px; }
+.he-result-form > header small, .he-result-card small { color: var(--he-muted); font-size: 9px; }
+.he-result-form fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: min(100%, 220px); margin: 0; padding: 7px 9px; border: 1px solid var(--he-line); border-radius: 9px; }
+.he-result-form legend { padding: 0 4px; color: var(--he-muted); font-size: 9px; }
+.he-result-form fieldset label { display: inline-flex; align-items: center; gap: 4px; color: #475467; font-size: 9px; }
+.he-result-form fieldset input { accent-color: var(--he-blue); }
+.he-result-score { display: grid; gap: 4px; color: var(--he-muted); font-size: 9px; }
+.he-result-score input { width: 145px; min-height: 37px; padding: 7px 9px; border: 1px solid #d8e0ec; border-radius: 8px; color: var(--he-navy); font-size: 11px; }
+.he-result-form > button { min-height: 37px; margin-left: auto; padding: 0 11px; font-size: 10px; }
+.he-result-card { justify-content: space-between; }
+.he-result-card > div:first-child { display: grid; gap: 4px; }
+.he-result-card > div:last-child { display: flex; flex-wrap: wrap; gap: 7px; }
+.he-result-card .he-primary, .he-result-card .he-ghost { min-height: 35px; padding: 0 11px; font-size: 10px; }
+.he-result-card.disputed { border-color: #f2d5a5; background: #fffaf0; }
+.he-result-card.disputed span { color: #9b6205; font-size: 10px; }
 .he-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .he-tag { padding: 6px 8px; border-radius: 8px; background: #edf9f4; color: #167547; font-size: 10px; font-weight: 700; }
 .he-tag.tennis { background: #fff6e5; color: #9b6205; }
@@ -202,6 +242,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .he-match-action { grid-column: 2; }
   .he-secondary { width: 100%; }
   .he-player-grid { grid-template-columns: 1fr; gap: 10px; }
+  .he-ranking-grid { grid-template-columns: 1fr; }
+  .he-result-form, .he-result-card { align-items: stretch; flex-direction: column; }
+  .he-result-form > button { margin-left: 0; }
+  .he-result-score input { width: 100%; }
   .he-player-card { padding: 16px; }
   .he-form-grid, .he-sport-settings { grid-template-columns: 1fr; }
   .he-profile-form { padding: 18px; gap: 15px; }
