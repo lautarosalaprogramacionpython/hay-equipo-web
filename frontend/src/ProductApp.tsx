@@ -1,25 +1,32 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   ArrowRight,
   CalendarDays,
   Check,
+  ChevronDown,
   CircleAlert,
+  LockKeyhole,
   LogOut,
+  Moon,
   MapPin,
+  Mail,
   MessageSquareText,
   Plus,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Trophy,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
+import { InteractiveBall } from "./InteractiveBall";
 import { parseMatchScore } from "./matchScore.js";
 import { supabase } from "./supabase";
 import "./product.css";
@@ -142,8 +149,34 @@ export function ProductApp({ session }: { session: Session }) {
   const [matchFormOpen, setMatchFormOpen] = useState(false);
   const [sportFilter, setSportFilter] = useState<"all" | Sport>("all");
   const [refreshIndex, setRefreshIndex] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("hay-equipo-theme") === "dark");
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   const displayName = profile?.display_name || String(session.user.user_metadata?.display_name || "Jugador");
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    localStorage.setItem("hay-equipo-theme", darkMode ? "dark" : "light");
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    function dismissMenu(event: MouseEvent) {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", dismissMenu);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissMenu);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [accountMenuOpen]);
 
   const loadData = useCallback(async () => {
     if (!supabase) return;
@@ -331,6 +364,20 @@ export function ProductApp({ session }: { session: Session }) {
     }
   }
 
+  async function saveBasicProfile(display_name: string, bio: string) {
+    if (!supabase || !profile) throw new Error("No se pudo cargar tu perfil.");
+    const name = display_name.trim();
+    const description = bio.trim();
+    if (name.length < 2 || name.length > 80) throw new Error("El nombre debe tener entre 2 y 80 caracteres.");
+    if (description.length > 500) throw new Error("La descripción no puede superar los 500 caracteres.");
+    const { error: updateError } = await supabase.from("profiles")
+      .update({ display_name: name, bio: description, updated_at: new Date().toISOString() })
+      .eq("id", session.user.id);
+    if (updateError) throw updateError;
+    setProfile((current) => current ? { ...current, display_name: name, bio: description } : current);
+    setNotice("Nombre y descripción actualizados.");
+  }
+
   async function submitMatchResult(match: Match, score: string, teamAPlayers: string[]) {
     if (!supabase) return;
     try {
@@ -486,7 +533,18 @@ export function ProductApp({ session }: { session: Session }) {
           <button className={tab === "passport" ? "active" : ""} onClick={() => setTab("passport")}><Trophy size={18} /> Pasaporte</button>
           <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
         </nav>
-        <button className="he-account" onClick={() => void signOut()} title="Cerrar sesión"><span>{displayName}</span><LogOut size={17} /></button>
+        <div className="he-account-wrap" ref={accountMenuRef}>
+          <button className="he-account" aria-haspopup="true" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}>
+            <span className="he-account-avatar">{displayName.trim().slice(0, 1).toLocaleUpperCase("es-AR")}</span>
+            <span className="he-account-name">{displayName}</span><ChevronDown size={16} />
+          </button>
+          {accountMenuOpen && <div className="he-account-menu">
+            <div className="he-account-summary"><b>{displayName}</b><small>{session.user.email}</small></div>
+            <button onClick={() => { setSettingsOpen(true); setAccountMenuOpen(false); }}><Settings size={16} /> Mi cuenta y perfil</button>
+            <button onClick={() => setDarkMode((enabled) => !enabled)}>{darkMode ? <Sun size={16} /> : <Moon size={16} />}{darkMode ? "Usar modo claro" : "Usar modo oscuro"}</button>
+            <button className="he-account-signout" onClick={() => void signOut()}><LogOut size={16} /> Cerrar sesión</button>
+          </div>}
+        </div>
       </header>
 
       <main className="he-main">
@@ -497,6 +555,7 @@ export function ProductApp({ session }: { session: Session }) {
             <p className="he-lede">{tab === "wall" ? "Novedades y publicaciones reales de jugadores." : tab === "passport" ? "Estadísticas y rankings construidos solo con resultados confirmados." : "Una comunidad para conectar, coordinar y salir a jugar."}</p>
           </div>
           <CourtArtwork className="he-welcome-court" />
+          <InteractiveBall />
           {tab === "matches" && <button className="he-primary" onClick={() => { setError(""); setMatchFormOpen(true); }}><Plus size={18} /> Publicar partido</button>}
         </section>
 
@@ -575,6 +634,14 @@ export function ProductApp({ session }: { session: Session }) {
       </main>
 
       {matchFormOpen && <MatchDialog saving={saving} onClose={() => setMatchFormOpen(false)} onSubmit={createMatch} />}
+      {settingsOpen && profile && <AccountSettingsDialog
+        profile={profile}
+        email={session.user.email ?? ""}
+        darkMode={darkMode}
+        onThemeChange={setDarkMode}
+        onClose={closeSettings}
+        onSaveProfile={saveBasicProfile}
+      />}
     </div>
   );
 }
@@ -784,4 +851,137 @@ function MatchDialog({ saving, onClose, onSubmit }: {
 
 function EmptyState({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
   return <div className="he-empty"><span className="he-empty-icon"><CalendarDays size={23} /></span><h2>{title}</h2><p>{text}</p>{action}</div>;
+}
+
+function AccountSettingsDialog({ profile, email, darkMode, onThemeChange, onClose, onSaveProfile }: {
+  profile: Profile;
+  email: string;
+  darkMode: boolean;
+  onThemeChange: (enabled: boolean) => void;
+  onClose: () => void;
+  onSaveProfile: (displayName: string, bio: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await onSaveProfile(String(formData.get("display_name") ?? ""), String(formData.get("bio") ?? ""));
+      setMessage("Tu nombre y descripción quedaron guardados.");
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const newEmail = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    if (!newEmail || newEmail.toLocaleLowerCase() === email.toLocaleLowerCase()) {
+      setError("Ingresá una dirección de correo distinta a la actual.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ email: newEmail });
+      if (updateError) throw updateError;
+      setMessage("Solicitamos el cambio. Revisá tu correo actual y el nuevo para confirmar la dirección.");
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updatePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const form = event.currentTarget;
+    const formData = new FormData(event.currentTarget);
+    const password = String(formData.get("password") ?? "");
+    const confirmation = String(formData.get("password_confirmation") ?? "");
+    if (password.length < 8) {
+      setError("La contraseña nueva debe tener al menos 8 caracteres.");
+      return;
+    }
+    if (password !== confirmation) {
+      setError("Las contraseñas nuevas no coinciden.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) throw updateError;
+      form.reset();
+      setMessage("Contraseña actualizada correctamente.");
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="he-dialog-backdrop he-settings-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+      <section className="he-dialog he-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="account-settings-title">
+        <div className="he-dialog-heading">
+          <div><p className="he-kicker">TU CUENTA</p><h2 id="account-settings-title">Ajustes personales</h2></div>
+          <button ref={closeButtonRef} className="he-icon-button" type="button" onClick={onClose} aria-label="Cerrar ajustes"><X size={20} /></button>
+        </div>
+        {error && <div className="he-alert error" role="alert"><CircleAlert size={17} /><span>{error}</span></div>}
+        {message && <div className="he-alert success" role="status"><Check size={17} /><span>{message}</span></div>}
+
+        <section className="he-settings-section">
+          <h3>{darkMode ? <Moon size={18} /> : <Sun size={18} />} Apariencia</h3>
+          <label className="he-theme-toggle"><span><b>Modo oscuro</b><small>Recordaremos esta preferencia en este dispositivo.</small></span><input type="checkbox" checked={darkMode} onChange={(event) => onThemeChange(event.target.checked)} /><i aria-hidden="true" /></label>
+        </section>
+
+        <form className="he-settings-section" onSubmit={saveProfile}>
+          <h3><UserRound size={18} /> Perfil público</h3>
+          <label>Nombre visible<input name="display_name" required minLength={2} maxLength={80} defaultValue={profile.display_name} /></label>
+          <label>Descripción<textarea name="bio" rows={3} maxLength={500} defaultValue={profile.bio} placeholder="Contá un poco sobre vos y tu juego..." /></label>
+          <button className="he-primary" type="submit" disabled={busy}>{busy ? "Guardando..." : "Guardar perfil"}</button>
+        </form>
+
+        <form className="he-settings-section" onSubmit={updateEmail}>
+          <h3><Mail size={18} /> Correo electrónico</h3>
+          <label>Correo actual<input value={email} readOnly /></label>
+          <label>Nuevo correo<input name="email" type="email" required autoComplete="email" placeholder="vos@ejemplo.com" /></label>
+          <small>Por seguridad, Supabase puede pedir confirmar el cambio desde los dos correos.</small>
+          <button className="he-secondary" type="submit" disabled={busy}>{busy ? "Actualizando..." : "Solicitar cambio de correo"}</button>
+        </form>
+
+        <form className="he-settings-section" onSubmit={updatePassword}>
+          <h3><LockKeyhole size={18} /> Contraseña</h3>
+          <label>Nueva contraseña<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
+          <label>Repetí la contraseña<input name="password_confirmation" type="password" required minLength={8} autoComplete="new-password" /></label>
+          <button className="he-secondary" type="submit" disabled={busy}>{busy ? "Actualizando..." : "Cambiar contraseña"}</button>
+        </form>
+      </section>
+    </div>
+  );
 }
