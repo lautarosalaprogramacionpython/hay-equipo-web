@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { CourtArtwork } from "./CourtArtwork";
+import { filterMatches, filterPlayers } from "./discovery.js";
 import { InteractiveBall } from "./InteractiveBall";
 import { parseMatchScore } from "./matchScore.js";
 import { supabase } from "./supabase";
@@ -148,6 +149,10 @@ export function ProductApp({ session }: { session: Session }) {
   const [notice, setNotice] = useState("");
   const [matchFormOpen, setMatchFormOpen] = useState(false);
   const [sportFilter, setSportFilter] = useState<"all" | Sport>("all");
+  const [modalityFilter, setModalityFilter] = useState<"all" | "singles" | "doubles">("all");
+  const [levelFilter, setLevelFilter] = useState("all");
+  const [matchDateFilter, setMatchDateFilter] = useState<"all" | "today" | "week">("all");
+  const [matchZoneFilter, setMatchZoneFilter] = useState("");
   const [refreshIndex, setRefreshIndex] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -291,26 +296,27 @@ export function ProductApp({ session }: { session: Session }) {
   }, [loadData, refreshIndex]);
 
   const filteredMatches = useMemo(
-    () => matches.filter((match) => sportFilter === "all" || match.sport === sportFilter),
-    [matches, sportFilter],
+    () => filterMatches(matches, {
+      sport: sportFilter,
+      modality: modalityFilter,
+      level: levelFilter,
+      zone: matchZoneFilter,
+      date: matchDateFilter,
+    }),
+    [levelFilter, matchDateFilter, matchZoneFilter, matches, modalityFilter, sportFilter],
   );
   const filteredPlayedMatches = useMemo(
     () => playedMatches.filter((match) => sportFilter === "all" || match.sport === sportFilter),
     [playedMatches, sportFilter],
   );
   const filteredPlayers = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase("es-AR");
-    return players.filter((player) => {
-      const sportMatches = sportFilter === "all" || player.sports.some((item) => item.sport === sportFilter);
-      const textMatches = !term || [
-        player.display_name,
-        player.bio,
-        player.approximate_zone ?? "",
-        ...player.sports.map((item) => `${sportNames[item.sport]} ${item.level ?? ""} ${item.modality ?? ""}`),
-      ].join(" ").toLocaleLowerCase("es-AR").includes(term);
-      return sportMatches && textMatches;
+    return filterPlayers(players, {
+      sport: sportFilter,
+      modality: modalityFilter,
+      level: levelFilter,
+      query,
     });
-  }, [players, query, sportFilter]);
+  }, [levelFilter, modalityFilter, players, query, sportFilter]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -569,10 +575,22 @@ export function ProductApp({ session }: { session: Session }) {
               <button className={sportFilter === "padel" ? "selected" : ""} onClick={() => setSportFilter("padel")}>Pádel</button>
               <button className={sportFilter === "tennis" ? "selected" : ""} onClick={() => setSportFilter("tennis")}>Tenis</button>
             </div>
-            {tab === "players" && <label className="he-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nombre, zona o nivel" /></label>}
+            {tab === "players" && <label className="he-search"><Search size={17} /><input aria-label="Buscar jugadores por nombre, zona o nivel" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nombre, zona, nivel..." /></label>}
+            {tab === "matches" && <label className="he-search"><MapPin size={16} /><input value={matchZoneFilter} onChange={(event) => setMatchZoneFilter(event.target.value)} placeholder="Filtrar por zona" aria-label="Filtrar partidos por zona" /></label>}
             <button className="he-refresh" onClick={() => setRefreshIndex((value) => value + 1)} disabled={loading}><RefreshCw size={17} /> Actualizar</button>
           </section>
         )}
+        {tab === "players" && <section className="he-discovery-filters" aria-label="Filtrar jugadores">
+          <label>Modalidad<select value={modalityFilter} onChange={(event) => setModalityFilter(event.target.value as "all" | "singles" | "doubles")}><option value="all">Todas</option><option value="singles">Individual</option><option value="doubles">Dobles</option></select></label>
+          <label>Nivel<select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}><option value="all">Todos</option>{levelOptions.map((level) => <option key={level} value={level}>{level}</option>)}</select></label>
+          <button type="button" className="he-clear-filters" onClick={() => { setSportFilter("all"); setModalityFilter("all"); setLevelFilter("all"); setQuery(""); }}>Limpiar filtros</button>
+        </section>}
+        {tab === "matches" && <section className="he-discovery-filters" aria-label="Filtrar partidos">
+          <label>Modalidad<select value={modalityFilter} onChange={(event) => setModalityFilter(event.target.value as "all" | "singles" | "doubles")}><option value="all">Todas</option><option value="singles">Individual</option><option value="doubles">Dobles</option></select></label>
+          <label>Nivel<select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}><option value="all">Todos</option>{levelOptions.map((level) => <option key={level} value={level}>{level}</option>)}</select></label>
+          <label>Fecha<select value={matchDateFilter} onChange={(event) => setMatchDateFilter(event.target.value as "all" | "today" | "week")}><option value="all">Cualquier fecha</option><option value="today">Hoy</option><option value="week">Próximos 7 días</option></select></label>
+          <button type="button" className="he-clear-filters" onClick={() => { setSportFilter("all"); setModalityFilter("all"); setLevelFilter("all"); setMatchDateFilter("all"); setMatchZoneFilter(""); }}>Limpiar filtros</button>
+        </section>}
 
         {loading ? (
           <div className="he-state"><span className="he-spinner" /><p>Cargando información real...</p></div>

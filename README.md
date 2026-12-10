@@ -15,9 +15,9 @@ referencia y no se utiliza por la web actual.
 - Historias privadas de foto/video que vencen a las 24 horas.
 - Reacciones, comentarios, equipos con solicitudes de ingreso y torneos gratuitos con cupos protegidos.
 - Chat privado de texto, imagen, video, audio subido y notas de voz grabadas desde el navegador.
-- Exploración de jugadores, deportes y publicaciones con filtros de pádel/tenis.
+- Exploración de jugadores y partidos con filtros combinables por pádel/tenis, modalidad, nivel y, para partidos, zona y fecha; la búsqueda de jugadores también encuentra nombres y descripciones sin distinguir acentos.
 - Pasaporte deportivo y rankings simples por victorias; solo cuentan resultados confirmados por todos los participantes.
-- Creación de partidos, solicitudes de lugar y aprobación del organizador.
+- Creación de partidos, solicitudes de lugar, aprobación del organizador y búsqueda por zona o próximos 7 días.
 - Capacidad de participantes y estados protegidos por funciones/RLS en PostgreSQL.
 - Interfaz mobile-first; no usa datos ficticios como fuente de verdad.
 
