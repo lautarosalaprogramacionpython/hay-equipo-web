@@ -228,6 +228,7 @@
   scrollbar-width: thin;
 }
 .social-story-ring {
+  position: relative;
   display: grid;
   flex: 0 0 72px;
   justify-items: center;

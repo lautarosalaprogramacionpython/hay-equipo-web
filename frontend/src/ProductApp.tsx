@@ -539,6 +539,13 @@ export function ProductApp({ session }: { session: Session }) {
           <button className={tab === "passport" ? "active" : ""} onClick={() => setTab("passport")}><Trophy size={18} /> Pasaporte</button>
           <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={18} /> Mi perfil</button>
         </nav>
+        <nav className="he-mobile-nav" aria-label="Navegación principal móvil">
+          <button className={tab === "wall" ? "active" : ""} onClick={() => setTab("wall")}><MessageSquareText size={20} /><span>Inicio</span></button>
+          <button className={tab === "players" ? "active" : ""} onClick={() => setTab("players")}><Search size={20} /><span>Explorar</span></button>
+          <button className="he-mobile-create" type="button" onClick={() => { setError(""); setMatchFormOpen(true); }} aria-label="Crear partido"><Plus size={22} /><span>Crear</span></button>
+          <button className={tab === "matches" ? "active" : ""} onClick={() => setTab("matches")}><CalendarDays size={20} /><span>Partidos</span></button>
+          <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}><UserRound size={20} /><span>Perfil</span></button>
+        </nav>
         <div className="he-account-wrap" ref={accountMenuRef}>
           <button className="he-account" aria-haspopup="true" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen((open) => !open)}>
             <span className="he-account-avatar">{displayName.trim().slice(0, 1).toLocaleUpperCase("es-AR")}</span>
