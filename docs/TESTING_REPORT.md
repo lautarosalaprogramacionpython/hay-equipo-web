@@ -6,7 +6,8 @@
 la validación de host/base, limpieza de callback y los parámetros `redirect_to`
 que el cliente Supabase envía para registro, recuperación y Google OAuth.
 También valida límites de medios, normalización de resultados y mensajes de
-límite temporal de Auth. La ejecución actual pasó 16 pruebas.
+límite temporal de Auth. También cubre filtros reales de descubrimiento.
+La ejecución actual pasó 18 pruebas.
 `npm run build` ejecuta TypeScript (`tsc -b`) y Vite.
 No hay un script de lint configurado.
 

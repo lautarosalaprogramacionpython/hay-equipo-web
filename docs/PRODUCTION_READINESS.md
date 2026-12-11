@@ -65,6 +65,9 @@ Pendientes antes de presentar la web como producción abierta:
    web todavía no ofrece eliminación de cuenta.
 4. La protección contra contraseñas filtradas requiere plan Pro o superior; no
    está disponible en el plan Free. Google permanece deshabilitado y SMS no se
-   habilita por defecto.
+   habilita por defecto. Para habilitar Google faltan el Google Cloud OAuth
+   Web Client, Client ID/Secret cargados en Supabase, el provider habilitado y
+   `VITE_GOOGLE_OAUTH_ENABLED=true` en el build. El secreto debe quedar fuera
+   del frontend.
 5. No anunciar como disponibles las funciones que siguen pendientes según
    [la matriz de paridad](WEB_MOBILE_PARITY.md).

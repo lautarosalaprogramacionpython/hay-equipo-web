@@ -4,6 +4,8 @@ import {
   Bell,
   CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Compass,
   Heart,
@@ -209,6 +211,7 @@ export function SocialHub({ session }: { session: Session }) {
   const [discoverSport, setDiscoverSport] = useState<"all" | Sport>("all");
   const [recording, setRecording] = useState(false);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [activeStoryId, setActiveStoryId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -993,7 +996,33 @@ export function SocialHub({ session }: { session: Session }) {
           </div>}
           {section === "stories" && <div className="social-content">
             <form className="social-form-card" onSubmit={submitStory}><h3><ImagePlus size={18} /> Compartí una historia</h3><label>Foto o video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={(event) => void chooseFile(event, setStoryMedia, "story")} required /></label><small className="social-media-hint">Imágenes hasta 8 MB · videos de hasta 60 s y 25 MB</small><label>Texto (opcional)<input value={storyText} onChange={(event) => setStoryText(event.target.value)} maxLength={280} placeholder="Un momento de cancha..." /></label><button className="he-primary" disabled={busy || !storyMedia}><Plus size={16} /> Publicar por 24 h</button></form>
-            <div className="social-story-grid">{stories.map((story) => <article className="social-story" key={story.id}>{story.media_url && <MediaPreview kind={story.media_kind} src={story.media_url} className="social-story-media" label={`Historia de ${peopleById[story.user_id] ?? "un jugador"}`} />}<div><b>{peopleById[story.user_id] ?? "Jugador"}</b><span>{story.caption || "En la cancha"}</span><small>Vence {new Date(story.expires_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</small></div></article>)}{!stories.length && <Empty icon={<ImagePlus />} title="No hay historias activas" text="Las historias con fotos o videos duran 24 horas." />}</div>
+            <div className="social-story-strip" aria-label="Historias activas">
+              {stories.map((story) => <button type="button" className={`social-story-ring ${story.user_id === session.user.id ? "mine" : ""}`} key={story.id} onClick={() => setActiveStoryId(story.id)}>
+                {story.media_url ? <MediaPreview kind={story.media_kind} src={story.media_url} className="social-story-avatar" label="" /> : <span className="social-avatar">{(peopleById[story.user_id] ?? "J").slice(0, 1)}</span>}
+                <span>{peopleById[story.user_id] ?? "Jugador"}</span>
+              </button>)}
+              {!stories.length && <Empty icon={<ImagePlus />} title="No hay historias activas" text="Compartí una foto o video de cancha y aparecerá acá durante 24 horas." />}
+            </div>
+            {activeStoryId && (() => {
+              const activeIndex = stories.findIndex((story) => story.id === activeStoryId);
+              const story = activeIndex >= 0 ? stories[activeIndex] : null;
+              if (!story) return null;
+              const moveStory = (direction: -1 | 1) => {
+                const nextIndex = activeIndex + direction;
+                if (nextIndex >= 0 && nextIndex < stories.length) setActiveStoryId(stories[nextIndex].id);
+              };
+              return <div className="social-story-viewer" role="dialog" aria-modal="true" aria-label={`Historia de ${peopleById[story.user_id] ?? "un jugador"}`}>
+                <button type="button" className="social-story-backdrop" aria-label="Cerrar historia" onClick={() => setActiveStoryId(null)} />
+                <article>
+                  <div className="social-story-progress"><span /></div>
+                  <header><div><span className="social-avatar">{(peopleById[story.user_id] ?? "J").slice(0, 1)}</span><b>{peopleById[story.user_id] ?? "Jugador"}</b></div><button type="button" onClick={() => setActiveStoryId(null)} aria-label="Cerrar historia"><X size={18} /></button></header>
+                  {story.media_url && <MediaPreview kind={story.media_kind} src={story.media_url} className="social-story-full" label={`Historia de ${peopleById[story.user_id] ?? "un jugador"}`} />}
+                  {story.caption && <p>{story.caption}</p>}
+                  {activeIndex > 0 && <button type="button" className="social-story-prev" onClick={() => moveStory(-1)} aria-label="Historia anterior"><ChevronLeft size={22} /></button>}
+                  {activeIndex < stories.length - 1 && <button type="button" className="social-story-next" onClick={() => moveStory(1)} aria-label="Historia siguiente"><ChevronRight size={22} /></button>}
+                </article>
+              </div>;
+            })()}
           </div>}
           {section === "teams" && <div className="social-content">
             <form className="social-form-card social-form-grid" onSubmit={createTeam}><h3><UsersRound size={18} /> Crear equipo</h3><label>Nombre<input name="name" required minLength={3} maxLength={80} placeholder="Ej. Pádel del Parque" /></label><label>Deporte<select name="sport"><option value="padel">Pádel</option><option value="tennis">Tenis</option></select></label><label>Zona aproximada<input name="zone" required maxLength={100} placeholder="Ej. Palermo, CABA" /></label><label>Descripción<input name="description" maxLength={500} placeholder="Contá qué tipo de equipo son" /></label><label className="social-checkbox"><input type="checkbox" name="is_recruiting" /> Buscamos integrantes</label><button className="he-primary" disabled={busy}><Plus size={16} /> Crear equipo</button></form>

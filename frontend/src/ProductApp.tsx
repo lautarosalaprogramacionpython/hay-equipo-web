@@ -554,7 +554,7 @@ export function ProductApp({ session }: { session: Session }) {
       </header>
 
       <main className="he-main">
-        <section className="he-welcome">
+        <section className={`he-welcome ${tab === "wall" ? "he-welcome-wall" : ""}`}>
           <div>
             <p className="he-kicker"><Sparkles size={15} /> {tab === "wall" ? "LA COMUNIDAD DE HAY EQUIPO" : "EL PRÓXIMO PARTIDO EMPIEZA ACÁ"}</p>
             <h1>{tab === "wall" ? "Compartí lo que pasa en la cancha." : tab === "matches" ? "Encontrá tu próximo partido." : tab === "players" ? "Conocé jugadores de tu zona." : tab === "passport" ? "Tu historia deportiva, partido a partido." : "Tu perfil deportivo."}</h1>
@@ -565,6 +565,8 @@ export function ProductApp({ session }: { session: Session }) {
           {tab === "matches" && <button className="he-primary" onClick={() => { setError(""); setMatchFormOpen(true); }}><Plus size={18} /> Publicar partido</button>}
         </section>
 
+        <div className="he-layout-grid">
+          <div className="he-layout-main">
         {error && <div className="he-alert error" role="alert"><CircleAlert size={18} /><span>{error}</span><button aria-label="Cerrar aviso" onClick={() => setError("")}><X size={17} /></button></div>}
         {notice && <div className="he-alert success" role="status"><Check size={18} /><span>{notice}</span><button aria-label="Cerrar aviso" onClick={() => setNotice("")}><X size={17} /></button></div>}
 
@@ -647,6 +649,36 @@ export function ProductApp({ session }: { session: Session }) {
             {!filteredMatches.length && <EmptyState title="No hay partidos publicados todavía" text="Sé de los primeros en crear uno. La propuesta se compartirá con usuarios registrados." action={<button className="he-primary" onClick={() => setMatchFormOpen(true)}><Plus size={17} /> Publicar partido</button>} />}
           </section>
         )}
+
+          </div>
+          {tab !== "profile" && <aside className="he-context-aside" aria-label="Actividad cercana">
+            <section>
+              <header><b>Próximos partidos</b><button type="button" onClick={() => setTab("matches")}>Ver todos</button></header>
+              {matches.slice(0, 3).map((match) => {
+                const confirmed = (participants[match.id] ?? []).filter((item) => item.attendance_status === "confirmed").length;
+                return <button className="he-aside-match" type="button" key={match.id} onClick={() => setTab("matches")}>
+                  <span className={`he-mini-sport ${match.sport}`}>{match.sport === "padel" ? "Pádel" : "Tenis"}</span>
+                  <b>{formatDate(match.scheduled_at)}</b>
+                  <small>{match.zone} · {Math.max(0, match.max_participants - confirmed)} lugares</small>
+                </button>;
+              })}
+              {!matches.length && <p className="he-aside-empty">Todavía no hay partidos próximos publicados.</p>}
+            </section>
+            <section>
+              <header><b>Jugadores sugeridos</b><button type="button" onClick={() => setTab("players")}>Explorar</button></header>
+              {players.slice(0, 4).map((player) => <button className="he-aside-player" type="button" key={player.id} onClick={() => setTab("players")}>
+                <span>{player.display_name.slice(0, 1).toLocaleUpperCase("es-AR")}</span>
+                <div><b>{player.display_name}</b><small>{player.approximate_zone || "Zona sin indicar"}</small></div>
+              </button>)}
+              {!players.length && <p className="he-aside-empty">Los perfiles disponibles aparecerán acá.</p>}
+            </section>
+            <section className="he-aside-action">
+              <Trophy size={18} />
+              <div><b>Tu Pasaporte</b><small>Resultados confirmados y rendimiento real.</small></div>
+              <button type="button" onClick={() => setTab("passport")} aria-label="Abrir Pasaporte"><ArrowRight size={16} /></button>
+            </section>
+          </aside>}
+        </div>
 
         <footer className="he-footer"><ShieldCheck size={16} /> Tu ubicación se muestra como zona aproximada. No publicamos domicilios ni coordenadas.</footer>
       </main>
